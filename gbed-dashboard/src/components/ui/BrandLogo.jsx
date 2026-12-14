@@ -7,8 +7,8 @@ import youtube from '../../assets/brands/youtube.svg'
 // Sources, both CC0 / free to use:
 //   Facebook, LinkedIn, YouTube: gilbarbara/logos (https://github.com/gilbarbara/logos)
 //   Instagram: svgl (https://svgl.app), the gradient app icon
-//   X: Simple Icons v16.40 (https://simpleicons.org), drawn in the text colour so it
-//      is black on the light theme and white on the dark theme, as X's guidelines allow.
+//   X: Simple Icons v16.40 (https://simpleicons.org), drawn in the text colour (black),
+//      as X's guidelines allow.
 // LinkedIn's file has a white backing added so the "in" shows on dark backgrounds.
 // The logos are trademarks of their owners; use them only to point to those platforms.
 

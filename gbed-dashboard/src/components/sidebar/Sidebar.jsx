@@ -1,14 +1,12 @@
 import clsx from 'clsx'
 import { ChevronLeft, PencilLine, Plus, X } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
-import logoLight from '../../assets/patel-logo-light.png'
-import logoDark from '../../assets/patel-logo-dark.png'
+import logo from '../../assets/patel-logo-dark.png'
 import { navItems } from '../../config/navigation'
 import { useApprovalQueue } from '../../hooks/useApprovals'
 import { useAuthStore } from '../../store/authStore'
 import { useSidebarLayout } from '../../store/sidebarLayoutStore'
 import { usePermissionStore } from '../../store/permissionStore'
-import { useThemeStore } from '../../store/themeStore'
 import ArrangeSidebar from './ArrangeSidebar'
 import Notifications from './Notifications'
 import CompanySelector from './CompanySelector'
@@ -19,8 +17,6 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
   const user = useAuthStore((s) => s.user)
   const can = usePermissionStore((s) => s.can)
   usePermissionStore((s) => s.permissions) // re-render when RBAC changes
-  const resolved = useThemeStore((s) => s.resolved)
-  const logo = resolved === 'dark' ? logoLight : logoDark
 
   const { layout, editing, setEditing } = useSidebarLayout()
   const approvalCount = useApprovalQueue().length
