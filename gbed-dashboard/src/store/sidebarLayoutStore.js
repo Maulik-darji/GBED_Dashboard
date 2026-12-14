@@ -24,7 +24,7 @@ export const partLabels = {
 
 export const DEFAULT_LAYOUT = {
   top: ['platform', 'company'],
-  middle: ['master', 'home', 'posts', 'approvals', 'title:ai', 'researcher', 'poster', 'media', 'gap', 'planner', 'settings'],
+  middle: ['master', 'home', 'approvals', 'title:ai', 'researcher', 'poster', 'media', 'gap', 'posts', 'planner', 'settings'],
   bottom: ['create', 'notifications', 'user'],
 }
 
@@ -71,9 +71,27 @@ function clean(saved) {
   return pinFixed(layout)
 }
 
+// Posts used to sit under Dashboard by default and now sits above Planner.
+// A saved layout that still has it in the old default spot is moved once;
+// a spot the user picked in "Edit sidebar" is left alone.
+const POSTS_MOVED = 'gbed-sidebar-posts-by-planner'
+function movePostsOnce(saved) {
+  if (localStorage.getItem(POSTS_MOVED)) return saved
+  localStorage.setItem(POSTS_MOVED, '1')
+  const middle = saved?.middle
+  if (!Array.isArray(middle) || !middle.includes('planner')) return saved
+  const at = middle.indexOf('posts')
+  if (at < 1 || middle[at - 1] !== 'home') return saved
+  const rest = middle.filter((p) => p !== 'posts')
+  rest.splice(rest.indexOf('planner'), 0, 'posts')
+  const layout = { ...saved, middle: rest }
+  localStorage.setItem(KEY, JSON.stringify(layout))
+  return layout
+}
+
 function read() {
   try {
-    return clean(JSON.parse(localStorage.getItem(KEY)))
+    return clean(movePostsOnce(JSON.parse(localStorage.getItem(KEY))))
   } catch {
     return clean(DEFAULT_LAYOUT)
   }
