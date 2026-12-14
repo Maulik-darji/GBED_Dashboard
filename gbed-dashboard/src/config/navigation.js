@@ -7,8 +7,6 @@ export const navSections = [
     items: [
       { key: 'master', label: 'Master Home', to: '/master', icon: Building2 },
       { key: 'home', label: 'Dashboard', to: '/', icon: LayoutGrid },
-      // Published, Scheduled and Draft posts, one page each (opens on Scheduled)
-      { key: 'posts', label: 'Posts', to: '/posts', icon: FileText },
       { key: 'approvals', label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
     ],
   },
@@ -22,6 +20,8 @@ export const navSections = [
   },
   {
     items: [
+      // Published, Scheduled and Draft posts, one page each (opens on Scheduled); sits next to Planner
+      { key: 'posts', label: 'Posts', to: '/posts', icon: FileText },
       { key: 'planner', label: 'Planner', to: '/planner', icon: CalendarDays },
       { key: 'settings', label: 'Settings', to: '/settings', icon: Settings, adminOnly: true },
     ],

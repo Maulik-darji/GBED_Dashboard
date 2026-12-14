@@ -1,8 +1,6 @@
 import { ArrowRight, BookOpenCheck, ClipboardList, Database, LayoutGrid } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import logoDark from '../assets/patel-logo-dark.png'
-import logoLight from '../assets/patel-logo-light.png'
-import { useThemeStore } from '../store/themeStore'
+import logo from '../assets/patel-logo-dark.png'
 
 // The 4 Patel Infra modules. `to` is where the card goes (a page here, or a full
 // https:// address for another site); no `to` = not built yet.
@@ -42,10 +40,9 @@ function SectionCard({ title, subtitle, icon: Icon, to }) {
 
 // Master Home: a plain full-screen page with one card per Patel Infra module.
 export default function MasterHome() {
-  const resolved = useThemeStore((s) => s.resolved)
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-page px-6 py-12 text-text">
-      <img src={resolved === 'dark' ? logoLight : logoDark} alt="Patel" className="anim-fade mb-12 h-8 w-auto" />
+      <img src={logo} alt="Patel" className="anim-fade mb-12 h-8 w-auto" />
       <div className="anim-stagger grid w-full max-w-4xl gap-6 sm:grid-cols-2">
         {sections.map(({ id, ...s }) => <SectionCard key={id} {...s} />)}
       </div>
