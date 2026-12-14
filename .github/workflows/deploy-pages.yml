@@ -1,0 +1,62 @@
+# Builds the dashboard and publishes it to GitHub Pages on every push to main.
+# One-time setup on GitHub: Settings → Pages → Source: "GitHub Actions".
+# The site appears at https://<user>.github.io/<repository>/
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # also allows a manual run from the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one deploy at a time; a newer push replaces a waiting one
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gbed-dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gbed-dashboard/package-lock.json
+
+      - run: npm ci
+
+      # The site is served from /<repository name>/, so every link and file uses that folder
+      - run: npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+
+      # GitHub Pages has no server-side routing: unknown paths (e.g. a reloaded
+      # /GBED_Dashboard/posts/scheduled) get 404.html, which is the same app,
+      # so the page still opens. .nojekyll stops GitHub from hiding any files.
+      - run: |
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: gbed-dashboard/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

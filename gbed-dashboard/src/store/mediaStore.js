@@ -13,7 +13,7 @@ let loading = null
 async function seedDemo() {
   const records = []
   for (const d of demoMedia) {
-    const res = await fetch(`/demo-media/${d.file}`)
+    const res = await fetch(`${import.meta.env.BASE_URL}demo-media/${d.file}`)
     if (!res.ok) continue
     const blob = await res.blob()
     const file = new File([blob], d.file.replace('.svg', '.jpg'), { type: 'image/svg+xml' })
