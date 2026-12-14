@@ -1,12 +1,19 @@
 import { create } from 'zustand'
 
 const KEY = 'gbed-theme'
+const LIGHT_DEFAULT = 'gbed-theme-light-default' // set once the light default has been applied
 const media = window.matchMedia('(prefers-color-scheme: dark)')
 
-// 'light' | 'dark' | 'system'
+// 'light' | 'dark' | 'system'. The site is light (white) unless the user picks otherwise.
 function getInitialTheme() {
   const saved = localStorage.getItem(KEY)
-  return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system'
+  // Older versions defaulted to 'system' and saved it without the user choosing it,
+  // so a saved 'system' from before this change goes back to light once.
+  if (!localStorage.getItem(LIGHT_DEFAULT)) {
+    localStorage.setItem(LIGHT_DEFAULT, '1')
+    if (saved === 'system') return 'light'
+  }
+  return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'light'
 }
 
 function resolve(theme) {
@@ -19,9 +26,11 @@ function applyTheme(theme) {
   localStorage.setItem(KEY, theme)
 }
 
+const initial = getInitialTheme()
+
 export const useThemeStore = create((set, get) => ({
-  theme: getInitialTheme(), // what the user picked
-  resolved: resolve(getInitialTheme()), // what is actually on screen
+  theme: initial, // what the user picked
+  resolved: resolve(initial), // what is actually on screen
 
   setTheme: (theme) => {
     applyTheme(theme)
