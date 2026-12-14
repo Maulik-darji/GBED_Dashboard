@@ -9,7 +9,8 @@ useThemeStore.getState().setTheme(useThemeStore.getState().theme)
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
+    {/* Pages live under the site's folder, e.g. /GBED_Dashboard/ on GitHub Pages */}
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>
       <App />
     </BrowserRouter>
   </StrictMode>,
