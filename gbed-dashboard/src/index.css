@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* ---------- Theme tokens: light is the default ---------- */
+/* ---------- Theme tokens (the site has one, light theme) ---------- */
 :root {
   --page: #f5f0e5;
   --sidebar: #fbf8f1; /* light cream */
@@ -19,28 +19,6 @@
   --danger: #b3402c;
   --danger-bg: #f8e7e1;
   --warn: #c98a12;
-  --info: #2f6f8f;
-}
-
-/* ---------- Dark mode: <html data-theme="dark"> ---------- */
-[data-theme="dark"] {
-  --page: #1c1e21;
-  --sidebar: #26282c;
-  --card: #26282c;
-  --hover: #35373c;
-  --line: #3e4146;
-  --text: #eff0f3;
-  --muted: #a9acb1;
-
-  --brand: #f58220;
-  --brand-hover: #dc6d0e;
-  --on-brand: #1c1e21;
-
-  --good: #3f7255;
-  --good-bar: #3f7255;
-  --danger: #fe8770;
-  --danger-bg: #49342d;
-  --warn: #ea9855;
   --info: #2f6f8f;
 }
 
@@ -71,9 +49,6 @@
 /* ---------- Base styles ---------- */
 html {
   color-scheme: light;
-}
-html[data-theme="dark"] {
-  color-scheme: dark;
 }
 
 body {

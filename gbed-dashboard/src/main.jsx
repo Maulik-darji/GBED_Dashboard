@@ -3,9 +3,10 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
-import { useThemeStore } from './store/themeStore'
 
-useThemeStore.getState().setTheme(useThemeStore.getState().theme)
+// The site has one (light) theme. Remove theme settings saved by older versions.
+localStorage.removeItem('gbed-theme')
+localStorage.removeItem('gbed-theme-light-default')
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

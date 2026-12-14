@@ -1,15 +1,8 @@
 import clsx from 'clsx'
-import { ChevronsUpDown, LayoutList, LogOut, Monitor, Moon, Sun } from 'lucide-react'
+import { ChevronsUpDown, LayoutList, LogOut } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { useSidebarLayout } from '../../store/sidebarLayoutStore'
-import { useThemeStore } from '../../store/themeStore'
 import usePopover from '../ui/usePopover'
-
-const appearance = [
-  { id: 'light', label: 'Light', icon: Sun },
-  { id: 'dark', label: 'Dark', icon: Moon },
-  { id: 'system', label: 'System', icon: Monitor },
-]
 
 function Avatar({ name }) {
   return (
@@ -19,10 +12,9 @@ function Avatar({ name }) {
   )
 }
 
-// Card at the bottom of the sidebar. Opens upward: appearance + sign out.
+// Card at the bottom of the sidebar. Opens upward: rearrange sidebar + sign out.
 export default function UserMenu({ collapsed }) {
   const { user, logout } = useAuthStore()
-  const { theme, setTheme } = useThemeStore()
   const { open, toggle, ref } = usePopover()
   const setEditing = useSidebarLayout((s) => s.setEditing)
 
@@ -66,24 +58,6 @@ export default function UserMenu({ collapsed }) {
             <span className="rounded-md bg-brand/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand">
               {user.role}
             </span>
-          </div>
-
-          <div className="my-1 border-t border-line" />
-          <p className="px-2 pb-1.5 pt-1 font-mono text-[10px] uppercase tracking-wider text-muted">Appearance</p>
-          <div className="mx-1 mb-2 grid grid-cols-3 gap-1 rounded-lg bg-page p-1">
-            {appearance.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTheme(id)}
-                className={clsx(
-                  'flex items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-semibold transition',
-                  theme === id ? 'bg-hover text-text' : 'text-muted hover:text-text',
-                )}
-              >
-                <Icon size={13} /> {label}
-              </button>
-            ))}
           </div>
 
           <div className="my-1 border-t border-line" />
