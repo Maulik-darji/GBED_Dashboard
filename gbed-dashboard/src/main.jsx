@@ -3,10 +3,16 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
+import { useAuthStore } from './store/authStore'
 
 // The site has one (light) theme. Remove theme settings saved by older versions.
 localStorage.removeItem('gbed-theme')
 localStorage.removeItem('gbed-theme-light-default')
+// Older versions kept the signed-in user (and role) here. The server owns it now.
+localStorage.removeItem('gbed-user')
+
+// Ask the server who is signed in
+useAuthStore.getState().init()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

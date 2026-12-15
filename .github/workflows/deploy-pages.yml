@@ -1,12 +1,13 @@
-# Builds the dashboard and publishes it to GitHub Pages on every push to main.
-# One-time setup on GitHub: Settings → Pages → Source: "GitHub Actions".
-# The site appears at https://<user>.github.io/<repository>/
-name: Deploy to GitHub Pages
+# Builds the dashboard and publishes it to GitHub Pages — manual runs only.
+#
+# GitHub Pages serves static files and cannot run the api/ functions, so sign-in
+# does not work there. Production runs on Vercel (vercel.json), which runs the
+# server code and keeps secrets out of the browser. Use this only to preview the
+# look of the pages. Run it from the Actions tab.
+name: Deploy to GitHub Pages (static preview)
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch: # also allows a manual run from the Actions tab
+  workflow_dispatch:
 
 permissions:
   contents: read

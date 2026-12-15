@@ -12,6 +12,7 @@ import { homeData } from '../data/home'
 import { auditStats } from '../services/homeStats'
 import { useCompanyStore } from '../store/companyStore'
 import { daysBetween, todayISO } from '../utils/date'
+import { safeUrl } from '../utils/safeUrl'
 
 function ListCard({ block, render }) {
   return (
@@ -123,7 +124,7 @@ export default function AuditHome() {
               </span>
               <div className="min-w-0 flex-1">
                 {it.url ? (
-                  <a href={it.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold hover:text-brand hover:underline">{it.title}</a>
+                  <a href={safeUrl(it.url)} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold hover:text-brand hover:underline">{it.title}</a>
                 ) : (
                   <p className="text-sm font-semibold">{it.title}</p>
                 )}

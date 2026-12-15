@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { ClipboardCheck, Lock, ShieldCheck, Users } from 'lucide-react'
+import { ClipboardCheck, Lock, PlugZap, ShieldCheck, Users } from 'lucide-react'
 import { useState } from 'react'
+import Integrations from '../components/settings/Integrations'
 import PageHeader from '../components/ui/PageHeader'
 import { groupCompanies } from '../config/companies'
 import { navItems } from '../config/navigation'
@@ -17,7 +18,10 @@ const tabs = [
   { id: 'roles', label: 'Roles', icon: ShieldCheck },
   { id: 'users', label: 'Users', icon: Users },
   { id: 'approvers', label: 'Approvers', icon: ClipboardCheck },
+  { id: 'integrations', label: 'Integrations', icon: PlugZap },
 ]
+
+const panels = { roles: Roles, users: UsersTable, approvers: Approvers, integrations: Integrations }
 
 function Toggle({ on, disabled, onClick, label }) {
   return (
@@ -174,9 +178,10 @@ function Approvers() {
 // Settings: RBAC control. Admin only.
 export default function Settings() {
   const [tab, setTab] = useState('roles')
+  const Panel = panels[tab]
   return (
     <>
-      <PageHeader title="Settings &" strong="access" subtitle="Roles and people. Decide which pages the GBED team can open." />
+      <PageHeader title="Settings &" strong="access" subtitle="Roles, people and connections. Decide which pages the GBED team can open." />
       <div className="flex flex-col gap-4 p-4 md:flex-row md:p-6">
         <nav className="h-fit shrink-0 rounded-2xl border border-line bg-card p-1.5 md:w-48">
           {tabs.map(({ id, label, icon: Icon }) => (
@@ -191,7 +196,7 @@ export default function Settings() {
             </button>
           ))}
         </nav>
-        <div className="min-w-0 flex-1">{tab === 'roles' ? <Roles /> : tab === 'users' ? <UsersTable /> : <Approvers />}</div>
+        <div key={tab} className="anim-page min-w-0 flex-1"><Panel /></div>
       </div>
     </>
   )
