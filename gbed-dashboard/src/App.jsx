@@ -1,21 +1,37 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import RequirePermission from './components/RequirePermission'
 import DashboardLayout from './layouts/DashboardLayout'
-import Home from './pages/Home'
-import MasterHome from './pages/MasterHome'
 import Login from './pages/Login'
-import Planner from './pages/Planner'
-import Approvals from './pages/Approvals'
-import PostDetail from './pages/PostDetail'
-import PostsPage from './pages/PostsPage'
-import Settings from './pages/Settings'
-import MediaCollector from './pages/ai/MediaCollector'
-import Poster from './pages/ai/Poster'
-import Researcher from './pages/ai/Researcher'
+
+// Each page downloads only when it is first opened, so sign-in loads fast.
+const Home = lazy(() => import('./pages/Home'))
+const MasterHome = lazy(() => import('./pages/MasterHome'))
+const Planner = lazy(() => import('./pages/Planner'))
+const Approvals = lazy(() => import('./pages/Approvals'))
+const PostDetail = lazy(() => import('./pages/PostDetail'))
+const PostsPage = lazy(() => import('./pages/PostsPage'))
+const Settings = lazy(() => import('./pages/Settings'))
+const MediaCollector = lazy(() => import('./pages/ai/MediaCollector'))
+const Poster = lazy(() => import('./pages/ai/Poster'))
+const Researcher = lazy(() => import('./pages/ai/Researcher'))
 
 // `page` matches a key in src/config/navigation.js (used for RBAC).
-const guarded = (page, element) => <RequirePermission page={page}>{element}</RequirePermission>
+const guarded = (page, element) => (
+  <RequirePermission page={page}>
+    <Suspense fallback={<PageLoading />}>{element}</Suspense>
+  </RequirePermission>
+)
+
+function PageLoading() {
+  return (
+    <div role="status" className="flex min-h-[60vh] items-center justify-center">
+      <span className="splash-bar" aria-hidden="true" />
+      <span className="sr-only">Loading page</span>
+    </div>
+  )
+}
 
 export default function App() {
   return (

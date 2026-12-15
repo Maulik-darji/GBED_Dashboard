@@ -1,11 +1,35 @@
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertCircle, ArrowLeft, BarChart3, CalendarClock, FileSearch, KeyRound,
-  Mail, ShieldCheck,
+  Loader2, Lock, Mail, ShieldCheck,
 } from 'lucide-react'
+import SplashScreen from '../components/ui/SplashScreen'
 import { useAuthStore } from '../store/authStore'
 import logo from '../assets/patel-logo-light.png'
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+// Messages for problems reported back by Microsoft sign-in (?error=…)
+const ssoErrors = {
+  'microsoft-off': 'Microsoft sign-in is not switched on yet. Use your email and code.',
+  'microsoft-failed': 'Microsoft sign-in did not finish. Please try again.',
+  'not-allowed': 'That Microsoft account is not part of the GBED team. Ask the admin for access.',
+}
+
+// Only go back to a page inside this site after signing in
+const safeFrom = (path) => (typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path : '/master')
+
+function MicrosoftLogo() {
+  return (
+    <svg viewBox="0 0 21 21" width="16" height="16" aria-hidden="true">
+      <rect x="1" y="1" width="9" height="9" fill="#f25022" />
+      <rect x="11" y="1" width="9" height="9" fill="#7fba00" />
+      <rect x="1" y="11" width="9" height="9" fill="#00a4ef" />
+      <rect x="11" y="11" width="9" height="9" fill="#ffb900" />
+    </svg>
+  )
+}
 
 const highlights = [
   { icon: ShieldCheck, title: 'Run audits automatically', text: 'Checks run on schedule, nothing missed.' },
@@ -18,18 +42,18 @@ function BrandPanel() {
   return (
     <aside className="relative hidden w-[40%] shrink-0 flex-col overflow-hidden bg-[#141210] p-10 text-[#f5f0e5] lg:flex">
       {/* warm glow, bottom right */}
-      <div className="pointer-events-none absolute -bottom-40 right-[-10%] h-[440px] w-[440px] rounded-full bg-[radial-gradient(circle,rgba(245,130,32,0.22),transparent_65%)]" />
+      <div className="login-glow pointer-events-none absolute -bottom-40 right-[-10%] h-[440px] w-[440px] rounded-full bg-[radial-gradient(circle,rgba(245,130,32,0.22),transparent_65%)]" />
 
       <img src={logo} alt="Patel" className="relative h-7 w-auto self-start" />
 
-      <div className="relative my-auto">
+      <div className="anim-stagger relative my-auto">
         <h2 className="text-[2rem] font-extrabold leading-[1.15] tracking-tight">
           Audits and social media,
           <br />
           automated end to end.
         </h2>
 
-        <ol className="mt-8">
+        <ol className="anim-stagger mt-8">
           {highlights.map(({ icon: Icon, title, text }, i) => (
             <li key={title} className="relative flex gap-3.5 pb-5 last:pb-0">
               {i < highlights.length - 1 && (
@@ -56,32 +80,47 @@ function BrandPanel() {
 
 export default function Login() {
   const user = useAuthStore((s) => s.user)
+  const status = useAuthStore((s) => s.status)
+  const providers = useAuthStore((s) => s.providers)
   const login = useAuthStore((s) => s.login)
-  const hasAccount = useAuthStore((s) => s.hasAccount)
   const navigate = useNavigate()
   const location = useLocation()
-  const from = location.state?.from?.pathname || '/master' // land on Master Home after sign-in
+  const [params] = useSearchParams()
+  const from = safeFrom(location.state?.from?.pathname) // land on Master Home after sign-in
 
   const [step, setStep] = useState(1)
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => ssoErrors[params.get('error')] || '')
+  const [busy, setBusy] = useState(false)
+  const [shake, setShake] = useState(0)
 
+  if (status === 'loading') return <SplashScreen />
   if (user) return <Navigate to={from} replace />
 
+  const fail = (message) => {
+    setError(message)
+    setShake((n) => n + 1)
+  }
+
+  // Step 1 only checks the email looks right. Whether the account exists is
+  // never revealed: the server answers the same for a wrong email or code.
   const submitEmail = (e) => {
     e.preventDefault()
-    if (!hasAccount(email)) return setError('No account found for this email.')
+    if (!EMAIL.test(email.trim())) return fail('Enter a valid email address.')
     setError('')
     setStep(2)
   }
 
-  const submitCode = (e) => {
+  const submitCode = async (e) => {
     e.preventDefault()
-    const res = login(email, code)
+    if (busy) return
+    setBusy(true)
+    const res = await login(email, code)
+    setBusy(false)
     if (!res.ok) {
       setCode('')
-      return setError('That code is not correct. Try again.')
+      return fail(res.error)
     }
     navigate(from, { replace: true })
   }
@@ -95,7 +134,7 @@ export default function Login() {
   const input =
     'w-full rounded-ui border border-line bg-card px-4 py-3 text-text outline-none transition focus:border-text focus:ring-1 focus:ring-text'
   const primary =
-    'w-full rounded-ui bg-brand py-3 text-sm font-bold text-on-brand transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-40'
+    'flex w-full items-center justify-center gap-2 rounded-ui bg-brand py-3 text-sm font-bold text-on-brand shadow-[0_8px_20px_-10px_rgba(245,130,32,0.8)] transition hover:-translate-y-px hover:bg-brand-hover hover:shadow-[0_12px_24px_-10px_rgba(245,130,32,0.9)] disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none'
 
   return (
     <div className="flex min-h-screen bg-page">
@@ -103,40 +142,47 @@ export default function Login() {
 
       <main className="flex flex-1 flex-col items-center justify-center px-5 py-10">
         {/* logo for small screens, where the brand panel is hidden */}
-        <div className="mb-8 rounded-xl bg-[#141210] px-5 py-3 lg:hidden">
+        <div className="anim-fade mb-8 rounded-xl bg-[#141210] px-5 py-3 lg:hidden">
           <img src={logo} alt="Patel" className="h-7 w-auto" />
         </div>
 
-        <div className="w-full max-w-md rounded-3xl border border-line bg-card p-9 shadow-[0_20px_60px_-25px_rgba(22,19,15,0.25)]">
+        <div
+          key={shake}
+          className={`anim-dialog w-full max-w-md rounded-3xl border border-line bg-card p-9 shadow-[0_20px_60px_-25px_rgba(22,19,15,0.25)] ${shake ? 'anim-shake' : ''}`}
+        >
           <div className="mb-7 flex items-center gap-2">
             <span className="h-1.5 w-9 rounded-full bg-brand" />
-            <span className={`h-1.5 w-9 rounded-full ${step === 2 ? 'bg-brand' : 'bg-line'}`} />
+            <span className="relative h-1.5 w-9 overflow-hidden rounded-full bg-line">
+              <span className={`absolute inset-0 origin-left rounded-full bg-brand transition-transform duration-500 ease-out ${step === 2 ? 'scale-x-100' : 'scale-x-0'}`} />
+            </span>
             <span className="ml-2 text-sm text-muted">Step {step} of 2</span>
           </div>
 
-          <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-brand/15 text-brand">
-            {step === 1 ? <Mail size={20} /> : <KeyRound size={20} />}
-          </span>
+          <div key={step} className="anim-step">
+            <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-brand/15 text-brand">
+              {step === 1 ? <Mail size={20} /> : <KeyRound size={20} />}
+            </span>
 
-          <h1 className="text-3xl font-extrabold tracking-tight">
-            {step === 1 ? 'Sign in' : 'Enter your code'}
-          </h1>
-          <p className="mt-2 leading-relaxed text-muted">
-            {step === 1 ? (
-              'Use the email of your GBED account. You will enter your sign-in code next.'
-            ) : (
-              <>Enter the sign-in code for <span className="font-semibold text-text">{email}</span>.</>
-            )}
-          </p>
+            <h1 className="text-3xl font-extrabold tracking-tight">
+              {step === 1 ? 'Sign in' : 'Enter your code'}
+            </h1>
+            <p className="mt-2 leading-relaxed text-muted">
+              {step === 1 ? (
+                'Use the email of your GBED account. You will enter your sign-in code next.'
+              ) : (
+                <>Enter the sign-in code for <span className="break-all font-semibold text-text">{email.trim()}</span>.</>
+              )}
+            </p>
+          </div>
 
           {error && (
-            <div role="alert" className="mt-5 flex items-center gap-2 rounded-ui bg-danger-bg px-3 py-2.5 text-sm text-danger">
+            <div role="alert" className="anim-pop mt-5 flex items-center gap-2 rounded-ui bg-danger-bg px-3 py-2.5 text-sm text-danger">
               <AlertCircle size={16} className="shrink-0" /> {error}
             </div>
           )}
 
           {step === 1 ? (
-            <form onSubmit={submitEmail} className="mt-6 space-y-4">
+            <form onSubmit={submitEmail} noValidate className="anim-step mt-6 space-y-4">
               <label className="block">
                 <span className="mb-1.5 block font-mono text-xs tracking-wide text-muted">Email</span>
                 <input
@@ -144,6 +190,8 @@ export default function Login() {
                   required
                   autoFocus
                   autoComplete="username"
+                  maxLength={254}
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setError('') }}
                   className={input}
@@ -152,9 +200,31 @@ export default function Login() {
               <button type="submit" disabled={!email.trim()} className={primary}>
                 Continue
               </button>
+
+              <div className="flex items-center gap-3 py-1 text-xs text-muted">
+                <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
+              </div>
+              {providers.microsoft ? (
+                <a
+                  href={`${import.meta.env.BASE_URL}api/auth/entra/start`}
+                  className="flex w-full items-center justify-center gap-2.5 rounded-ui border border-line bg-card py-3 text-sm font-bold transition hover:border-text hover:bg-hover"
+                >
+                  <MicrosoftLogo /> Sign in with Microsoft
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  title="Microsoft sign-in will be switched on by the admin"
+                  className="flex w-full cursor-not-allowed items-center justify-center gap-2.5 rounded-ui border border-dashed border-line py-3 text-sm font-bold text-muted"
+                >
+                  <MicrosoftLogo /> Sign in with Microsoft
+                  <span className="rounded-md bg-hover px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">Soon</span>
+                </button>
+              )}
             </form>
           ) : (
-            <form onSubmit={submitCode} className="mt-6 space-y-4">
+            <form onSubmit={submitCode} className="anim-step mt-6 space-y-4">
               <label className="block">
                 <span className="mb-1.5 block font-mono text-xs tracking-wide text-muted">Sign-in code</span>
                 <input
@@ -162,23 +232,29 @@ export default function Login() {
                   autoComplete="one-time-code"
                   autoFocus
                   maxLength={6}
+                  disabled={busy}
                   value={code}
-                  onChange={(e) => { setCode(e.target.value.replace(/\D/g, '')); setError('') }}
+                  onChange={(e) => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError('') }}
                   className={`${input} text-center font-mono text-xl tracking-[0.5em]`}
                 />
               </label>
-              <button type="submit" disabled={code.length !== 6} className={primary}>
-                Sign in
+              <button type="submit" disabled={code.length !== 6 || busy} className={primary}>
+                {busy ? <><Loader2 size={16} className="animate-spin" /> Checking…</> : 'Sign in'}
               </button>
               <button
                 type="button"
                 onClick={back}
+                disabled={busy}
                 className="flex w-full items-center justify-center gap-1.5 text-sm text-muted hover:text-text"
               >
                 <ArrowLeft size={15} /> Use a different email
               </button>
             </form>
           )}
+
+          <p className="mt-7 flex items-center justify-center gap-1.5 border-t border-line pt-5 text-xs text-muted">
+            <Lock size={12} /> Encrypted connection · sessions end after {providers.sessionHours || 8} hours
+          </p>
         </div>
       </main>
     </div>

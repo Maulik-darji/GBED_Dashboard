@@ -7,6 +7,7 @@ import { companyDirectory, logoUrl } from '../../data/competitors'
 import Dropdown from '../ui/Dropdown'
 import { useCompetitors, useCompetitorStore } from '../../store/competitorStore'
 import Modal from '../ui/Modal'
+import { safeUrl } from '../../utils/safeUrl'
 
 const MAX_COMPETITORS = 10
 
@@ -173,7 +174,7 @@ export function CompetitorProfile({ c, rank, posts }) {
         ))}
       </div>
       {top && (
-        <a href={top.url} target="_blank" rel="noopener noreferrer" className="group flex min-w-[260px] flex-1 items-center gap-3 rounded-ui border border-brand/30 bg-brand/5 p-2 pr-4 hover:border-brand">
+        <a href={safeUrl(top.url)} target="_blank" rel="noopener noreferrer" className="group flex min-w-[260px] flex-1 items-center gap-3 rounded-ui border border-brand/30 bg-brand/5 p-2 pr-4 hover:border-brand">
           {top.thumb ? (
             <img src={top.thumb} alt="" className="h-14 w-24 shrink-0 rounded-md object-cover" />
           ) : (
