@@ -3,6 +3,7 @@ import { channels } from '../../config/platforms'
 import { apiInfo, notFromAnyApi } from '../../config/socialApis'
 import BrandLogo from '../ui/BrandLogo'
 import Modal from '../ui/Modal'
+import { safeUrl } from '../../utils/safeUrl'
 
 // How each number on the dashboard will be collected once the API keys are connected
 export default function DataSources({ onClose }) {
@@ -26,7 +27,7 @@ export default function DataSources({ onClose }) {
                     <p className="font-bold">{c.name}</p>
                     <p className="truncate text-xs text-muted">{a.api}</p>
                   </div>
-                  <a href={a.docs} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
+                  <a href={safeUrl(a.docs)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
                     Docs <ExternalLink size={11} />
                   </a>
                 </div>

@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { ExternalLink, PenLine } from 'lucide-react'
 import { StatusBadge } from '../ui/Chip'
+import { safeUrl } from '../../utils/safeUrl'
 
 // Four ways to show the same research items. Each gets `items` and `onUse(item)`.
 
@@ -12,7 +13,7 @@ function SampleTag() {
 function UseButton({ item, onUse, label = 'Use in a post' }) {
   if (item.url) {
     return (
-      <a href={item.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-brand hover:underline">
+      <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-brand hover:underline">
         <ExternalLink size={13} /> {item.linkLabel ? (label === 'Use' ? 'Profile' : item.linkLabel) : label === 'Use' ? 'Open' : 'Open post'}
       </a>
     )
@@ -37,7 +38,7 @@ export function CardsView({ items, onUse }) {
       {items.map((item) => (
         <article key={item.id || item.title} className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card">
           {item.thumb && (
-            <a href={item.url} target="_blank" rel="noopener noreferrer" className="block aspect-video bg-hover">
+            <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" className="block aspect-video bg-hover">
               <img src={item.thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
             </a>
           )}

@@ -1,12 +1,67 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vite'
+import { pathToFileURL } from 'node:url'
+import path from 'node:path'
+import fs from 'node:fs'
+import { defineConfig, loadEnv } from 'vite'
 
-// https://vite.dev/config/
+// Runs the serverless functions in api/ inside the local dev server, so
+// `npm run dev` behaves like Vercel. In production Vercel runs them itself.
+// Only paths made of lowercase letters, digits, "-" and "/" are routed, and
+// nothing under api/_lib (helpers, never routes).
+function localApi(load) {
+  const root = path.resolve('api')
+  return async (req, res) => {
+    const pathname = new URL(req.originalUrl || req.url, 'http://local').pathname
+    const route = pathname.replace(/^\/api\//, '')
+    // Anything under /api that isn't a route is a 404 (never the source files)
+    const file = path.join(root, `${route}.js`)
+    if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(route) || !file.startsWith(root + path.sep) || !fs.existsSync(file)) {
+      res.statusCode = 404
+      res.setHeader('Content-Type', 'application/json')
+      return res.end('{"error":"Not found"}')
+    }
+    try {
+      const mod = await load(file)
+      await mod.default(req, res)
+    } catch (err) {
+      console.error(err)
+      if (!res.headersSent) res.statusCode = 500
+      res.end()
+    }
+  }
+}
+
 // BASE_PATH is the folder the site is served from:
 // - Vercel / local: "/" (the default)
 // - GitHub Pages:   "/<repository name>/", set by .github/workflows/deploy-pages.yml
-export default defineConfig({
-  base: process.env.BASE_PATH || '/',
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => {
+  // Server secrets go to the api/ functions only (process.env), never to the
+  // browser bundle: Vite only exposes variables that start with VITE_.
+  const serverEnv = loadEnv(mode, process.cwd(), '')
+  for (const [k, v] of Object.entries(serverEnv)) if (!(k in process.env)) process.env[k] = v
+
+  return {
+    base: process.env.BASE_PATH || '/',
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'gbed-local-api',
+        configureServer(server) {
+          server.middlewares.use('/api', localApi((file) => server.ssrLoadModule(file)))
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use('/api', localApi((file) => import(pathToFileURL(file).href)))
+        },
+      },
+    ],
+    build: {
+      sourcemap: false, // don't publish readable source
+      target: 'es2022',
+    },
+    server: {
+      fs: { deny: ['.env', '.env.*', '*.local', 'api/**', 'scripts/**'] },
+    },
+  }
 })

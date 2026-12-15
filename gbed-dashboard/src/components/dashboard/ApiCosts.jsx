@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react'
 import { channelById } from '../../config/platforms'
 import { apiInfo, xMonthlyCost } from '../../config/socialApis'
 import BrandLogo from '../ui/BrandLogo'
+import { safeUrl } from '../../utils/safeUrl'
 
 const usd = (n) => (n < 10 ? `$${n.toFixed(2)}` : `$${Math.round(n).toLocaleString('en-US')}`)
 const rateText = (n) => `$${n < 0.01 ? n.toFixed(3) : n.toFixed(n < 0.1 ? 3 : 2)}`
@@ -51,7 +52,7 @@ export default function ApiCosts({ rows, days }) {
               <div>
                 <p className="flex items-center gap-2 font-semibold"><BrandLogo id={id} size={18} /> {channelById[id].name}</p>
                 <span className={clsx('mt-1.5 inline-block rounded-md px-2 py-0.5 text-[11px] font-bold', paid ? 'bg-warn/15 text-warn' : 'bg-good/12 text-good')}>{c.price}</span>
-                <a href={c.link} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline">
+                <a href={safeUrl(c.link)} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-[11px] font-semibold text-brand hover:underline">
                   Official page <ExternalLink size={10} />
                 </a>
               </div>

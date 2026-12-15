@@ -1,16 +1,47 @@
-# React + Vite
+# GBED Dashboard · Patel Infrastructure
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Audit automation and social media management for the Patel group.
+React 19 + Vite front end, Node serverless functions in `api/`, hosted on Vercel.
 
-Currently, two official plugins are available:
+## Run it locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm ci
+cp .env.example .env.local   # then fill in SESSION_SECRET and GBED_USERS
+npm run dev                  # http://localhost:5173 — the api/ routes run inside the dev server
+```
 
-## React Compiler
+`npm run new-secret` prints a value for `SESSION_SECRET`.
+`npm run hash-code` makes a new 6-digit sign-in code and the hash to put in `GBED_USERS`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Test and check
 
-## Expanding the Oxlint configuration
+```bash
+npm test         # automated tests (~1 s)
+npm run check    # lint + tests + build + scan the build for secrets (same as CI)
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+**New to this code? Start with [docs/HANDOVER.md](docs/HANDOVER.md)**: architecture,
+debugging with request IDs and logs, tests, and how to add a route.
+
+## Deploy (Vercel)
+
+1. Import the repository in Vercel with **Root Directory** = `gbed-dashboard`.
+2. Add every variable from `.env.example` under **Settings → Environment Variables**
+   (at minimum `SESSION_SECRET`, `GBED_USERS`, `APP_ORIGIN`).
+3. Deploy. Security headers, caching and routing come from `vercel.json`.
+
+GitHub Pages cannot run the `api/` functions, so sign-in does not work there;
+its workflow is now a manual, static preview only.
+
+## Where things go
+
+| What | Where |
+| --- | --- |
+| Secrets, API keys, DB keys | Vercel environment variables only (see `.env.example`). Never `VITE_` variables, never the code. |
+| Server code (auth, integrations, DB) | `api/` — `api/_lib` holds helpers and is never served |
+| Database schema (Supabase) | `supabase/schema.sql` |
+| Microsoft Entra ID setup steps | top of `api/_lib/entra.js` |
+| Connection status for admins | Settings → Integrations |
+
+See [SECURITY.md](SECURITY.md) for the security model and [docs/HANDOVER.md](docs/HANDOVER.md) for the handover guide.
