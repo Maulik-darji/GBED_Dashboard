@@ -27,14 +27,14 @@ describe('session tokens (api/_lib/session.js)', () => {
     for (const t of ['', 'abc', 'a.b.c', 'x'.repeat(3000), undefined]) assert.equal(verifyToken(t), null)
   })
 
-  it('takes the role from the directory, not from the token', async () => {
-    assert.equal((await currentUser(withCookie(signToken({ ...team, role: 'admin' })))).role, 'team')
+  it('takes the role from the directory, not from the token', () => {
+    assert.equal(currentUser(withCookie(signToken({ ...team, role: 'admin' }))).role, 'team')
   })
 
-  it('requireUser enforces sign-in and roles', async () => {
-    await assert.rejects(requireUser(makeReq()), { status: 401 })
-    await assert.rejects(requireUser(withCookie(signToken(team)), 'admin'), { status: 403 })
-    assert.equal((await requireUser(withCookie(signToken(admin)), 'admin')).email, admin.email)
+  it('requireUser enforces sign-in and roles', () => {
+    assert.throws(() => requireUser(makeReq()), { status: 401 })
+    assert.throws(() => requireUser(withCookie(signToken(team)), 'admin'), { status: 403 })
+    assert.equal(requireUser(withCookie(signToken(admin)), 'admin').email, admin.email)
   })
 
   it('ignores directory entries with an invalid role', () => {

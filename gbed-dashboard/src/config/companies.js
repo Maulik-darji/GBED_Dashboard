@@ -1,27 +1,19 @@
-// Patel Infra group companies. Pick one in the sidebar to see its data.
-//   name   full legal name, shown in the company selector and page titles
-//   brand  everyday name without "Pvt. Ltd.", for post text and tight spaces
-//   short  the company code shown in badges
-// Keep this order: demo post ids are numbered by position (see data/planner.js).
-// The selector's display order is `menuOrder` below.
+// Patel Infra group companies. Pick one in the sidebar to see its data
+// (for now: its own competitor list in the AI Researcher).
 export const groupCompanies = [
-  { id: 'pil', name: 'Patel Infrastructure Ltd.', brand: 'Patel Infrastructure', short: 'PIL', parent: true },
-  { id: 'steeltech', name: 'Patel Steeltech Pvt. Ltd.', brand: 'Patel Steeltech', short: 'PSPL' },
-  { id: 'concretech', name: 'Patel Concretech Pvt. Ltd.', brand: 'Patel Concretech', short: 'PCPL' },
-  { id: 'greentech', name: 'Patel Greentech Pvt. Ltd.', brand: 'Patel Greentech', short: 'PGPL' },
-  { id: 'roadshield', name: 'Roadshield Pvt. Ltd.', brand: 'Roadshield', short: 'RSPL' },
-  { id: 'solucio', name: 'Solucio Infra Solutions', brand: 'Solucio Infra', short: 'SIS' },
-  { id: 'patcon', name: 'Patcon Infra', brand: 'Patcon Infra', short: 'PATCON' },
-  { id: 'bridge', name: 'Patel Bridge Nirman', brand: 'Patel Bridge Nirman', short: 'PBN' },
-  { id: 'organix', name: 'Patel Organix Pvt. Ltd. (Bharat Vedica)', brand: 'Patel Organix', short: 'POPL' },
-  { id: 'foundation', name: 'VG Patel Foundation', brand: 'VG Patel Foundation', short: 'VGPF' },
+  { id: 'pil', name: 'Patel Infrastructure', short: 'PI', parent: true },
+  { id: 'steeltech', name: 'Patel Steeltech', short: 'ST' },
+  { id: 'concretech', name: 'Patel Concretech', short: 'CT' },
+  { id: 'greentech', name: 'Patel Greentech', short: 'GT' },
+  { id: 'roadshield', name: 'Road Shield', short: 'RS' },
+  { id: 'solucio', name: 'Solucio Infra', short: 'SI' },
+  { id: 'patcon', name: 'Patcon Infra', short: 'PC' },
+  { id: 'bridge', name: 'Patel Bridge Nirman', short: 'BN' },
+  { id: 'organix', name: 'Patel Organix / Bharat Vedica', short: 'PO' },
+  { id: 'foundation', name: 'VG Patel Foundation', short: 'VG' },
 ]
 
-// Order of the company selector in the sidebar
-const menuOrder = ['pil', 'organix', 'steeltech', 'concretech', 'greentech', 'roadshield', 'solucio', 'patcon', 'bridge', 'foundation']
-
 export const companyById = Object.fromEntries(groupCompanies.map((c) => [c.id, c]))
-export const menuCompanies = menuOrder.map((id) => companyById[id])
 
 // Records saved before companies existed belong to Patel Infrastructure.
 // Demo media from the Riverfront Bridge project is shown under Patel Bridge Nirman.

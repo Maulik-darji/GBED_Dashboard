@@ -5,7 +5,7 @@ import { toneVar } from '../ui/tones'
 // 4500 -> 4.5k so the axis stays narrow
 const compact = (n) => (n >= 1000 ? `${+(n / 1000).toFixed(1)}k` : n)
 
-function TipBox({ active, payload, label, series, format }) {
+function TipBox({ active, payload, label, series }) {
   if (!active || !payload?.length) return null
   return (
     <div className="rounded-lg border border-line bg-card px-3 py-2 text-xs shadow-lg">
@@ -16,7 +16,7 @@ function TipBox({ active, payload, label, series, format }) {
           <p key={s.key} className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full" style={{ background: toneVar[s.tone] }} />
             <span className="flex-1 text-muted">{s.label}</span>
-            <span className="font-bold">{p?.value == null ? '—' : format ? format(p.value) : p.value.toLocaleString()}</span>
+            <span className="font-bold">{p?.value?.toLocaleString()}</span>
           </p>
         )
       })}
@@ -25,10 +25,7 @@ function TipBox({ active, payload, label, series, format }) {
 }
 
 // Weekly multi-line area chart, like "New tasks every week" in MoM Tracker.
-// `format`: how values read in the tooltip and axis (e.g. percentages).
-// `animate`: draw the line in when the chart appears.
-// `fit`: the axis spans the data instead of starting at 0, so small moves show.
-export default function TrendChart({ data, series, height = 220, format, animate = false, fit = false }) {
+export default function TrendChart({ data, series, height = 220 }) {
   const id = useId().replace(/:/g, '')
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -43,9 +40,8 @@ export default function TrendChart({ data, series, height = 220, format, animate
         </defs>
         <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="4 4" />
         <XAxis dataKey="week" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--muted)' }} />
-        <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--muted)' }} width={fit ? 48 : 40} tickFormatter={format || compact}
-          domain={fit ? [(min) => min - (Math.abs(min) * 0.04 || 1), (max) => max + (Math.abs(max) * 0.04 || 1)] : undefined} />
-        <Tooltip content={<TipBox series={series} format={format} />} cursor={{ stroke: 'var(--line)' }} />
+        <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: 'var(--muted)' }} width={36} tickFormatter={compact} />
+        <Tooltip content={<TipBox series={series} />} cursor={{ stroke: 'var(--line)' }} />
         {series.map((s) => (
           <Area
             key={s.key}
@@ -54,9 +50,7 @@ export default function TrendChart({ data, series, height = 220, format, animate
             stroke={toneVar[s.tone]}
             strokeWidth={2}
             fill={`url(#${id}-${s.key})`}
-            isAnimationActive={animate}
-            animationDuration={800}
-            animationEasing="ease-out"
+            isAnimationActive={false}
           />
         ))}
       </AreaChart>

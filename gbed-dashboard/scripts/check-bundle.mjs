@@ -8,10 +8,9 @@ const DIST = path.resolve('dist')
 const PATTERNS = [
   [/scrypt:[\w-]{10,}:[\w-]{20,}/, 'a sign-in code hash'],
   [/codeHash/, 'the codeHash field'],
-  [/SESSION_SECRET|PLUGIN_KEY|SERVICE_ROLE_KEY|GBED_USERS|CLIENT_SECRET|APP_SECRET|BEARER_TOKEN|UPSTASH_REDIS_REST_TOKEN/, 'a server setting name'],
+  [/SESSION_SECRET|SERVICE_ROLE_KEY|GBED_USERS|CLIENT_SECRET|APP_SECRET|BEARER_TOKEN|UPSTASH_REDIS_REST_TOKEN/, 'a server setting name'],
   [/eyJhbGciOi[\w-]{20,}/, 'a JWT (e.g. a Supabase key)'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
-  [/gsk_\w{20,}|sk-ant-[\w-]{20,}|sk-proj-[\w-]{20,}/, 'an AI key (Groq, Claude, OpenAI)'],
   [/sk_live_[\w]{10,}|AKIA[0-9A-Z]{16}/, 'a cloud / payment key'],
 ]
 

@@ -1,13 +1,13 @@
 // Turns a schedule (dates + themes) into a full posting plan.
 //
-// Rules pick the channels that suit each theme and a good posting time. The
-// post ideas (titles) come from AI (POST /api/ai/plan). If AI is off or fails,
-// a built-in idea bank is used instead.
+// RIGHT NOW: rule-based. It picks post ideas from a bank per theme, the
+// channels that suit each theme, and a good posting time per channel.
+// LATER: replace `generatePlan` with a call to an AI model. Keep the same
+// input (slots) and output (posts) and the Planner page keeps working.
 
 import { channels } from '../config/platforms'
 import { themes } from '../data/planner'
-import { planWithAi } from './ai'
-import { addDays, fromISODate, toISODate, todayISO } from '../utils/date'
+import { addDays, fromISODate, toISODate } from '../utils/date'
 
 // ---------- 1. Reading an uploaded schedule (CSV) ----------
 
@@ -43,35 +43,15 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((c) => c.trim()))
 }
 
-// null for days that don't exist, e.g. 31 February
-function realDate(y, m, d) {
-  const date = new Date(y, m - 1, d)
-  return date.getMonth() === m - 1 && date.getDate() === d ? toISODate(date) : null
-}
-
-// "9:30", "09:30", "6:30 PM" → "HH:MM"; '' when it isn't a time
-function readTime(value) {
-  const m = value.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?$/i)
-  if (!m || +m[2] > 59) return ''
-  const half = m[3]?.toLowerCase()
-  const h = half ? (+m[1] % 12) + (half === 'pm' ? 12 : 0) : +m[1]
-  if (h > 23 || (half && (+m[1] < 1 || +m[1] > 12))) return ''
-  return `${String(h).padStart(2, '0')}:${m[2]}`
-}
-
 // Accepts 2027-01-05, 05/01/2027, 05-01-2027, 5 Jan 2027
 function readDate(value) {
   const v = value.trim()
   let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
-  if (m) return realDate(+m[1], +m[2], +m[3])
-  m = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/) // day first, as in India
-  if (m) return realDate(+m[3], +m[2], +m[1])
-  // Only with a month name and a year: the browser reads all-number dates month first, and makes up a missing year
-  if (!/[a-z]{3}/i.test(v) || !/\b\d{4}\b/.test(v)) return null
+  if (m) return toISODate(new Date(+m[1], +m[2] - 1, +m[3]))
+  m = v.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/) // day first, as in India
+  if (m) return toISODate(new Date(+m[3], +m[2] - 1, +m[1]))
   const d = new Date(v)
-  // "31 Feb 2027" would become 3 March
-  if (Number.isNaN(d.getTime()) || !new RegExp(`(^|\\D)0?${d.getDate()}(\\D|$)`).test(v)) return null
-  return toISODate(d)
+  return Number.isNaN(d.getTime()) ? null : toISODate(d)
 }
 
 const findTheme = (value) => {
@@ -82,15 +62,10 @@ const findTheme = (value) => {
     || null
 }
 
-// → { ids, unknown: the names that are not a channel }
-function findChannels(value) {
-  const names = value.split(/[;,|/ ]+/).filter(Boolean)
-  const idOf = (name) => {
-    const v = name.toLowerCase()
-    return channels.find((c) => c.id === v || c.name.toLowerCase() === v || (v === 'twitter' && c.id === 'x'))?.id
-  }
-  return { ids: [...new Set(names.map(idOf).filter(Boolean))], unknown: names.filter((n) => !idOf(n)) }
-}
+const findChannels = (value) =>
+  value.split(/[;|/ ]+/).map((v) => v.trim().toLowerCase()).filter(Boolean)
+    .map((v) => channels.find((c) => c.id === v || c.name.toLowerCase() === v || (v === 'twitter' && c.id === 'x'))?.id)
+    .filter(Boolean)
 
 // Returns { slots, problems }. A slot = one post to plan.
 export function readSchedule(text) {
@@ -115,12 +90,8 @@ export function readSchedule(text) {
     const themeText = get('theme')
     const theme = findTheme(themeText)
     if (themeText && !theme) problems.push(`Line ${line}: theme “${themeText}” not found, AI picked one.`)
-    if (date < todayISO()) problems.push(`Line ${line}: ${get('date').trim()} is in the past.`)
-    const { ids, unknown } = findChannels(get('channels'))
-    if (unknown.length) problems.push(`Line ${line}: “${unknown.join(', ')}” is not one of our channels${ids.length ? '' : ', AI picked them'}.`)
-    const time = readTime(get('time'))
-    if (get('time').trim() && !time) problems.push(`Line ${line}: “${get('time').trim()}” is not a time, AI picked one.`)
-    slots.push({ date, theme: theme?.id || null, channels: ids, time, topic: get('topic').trim() })
+    const time = /^\d{1,2}:\d{2}$/.test(get('time').trim()) ? get('time').trim().padStart(5, '0') : ''
+    slots.push({ date, theme: theme?.id || null, channels: findChannels(get('channels')), time, topic: get('topic').trim() })
   })
   return { slots, problems }
 }
@@ -172,31 +143,17 @@ const ideas = {
 const channelName = Object.fromEntries(channels.map((c) => [c.id, c.name]))
 
 // slots -> posts, each with a short "why" so people can see the reasoning.
-export async function generatePlan(slots, company) {
+export async function generatePlan(slots) {
+  await new Promise((r) => setTimeout(r, 900)) // feels like thinking; remove with real AI
+
   const used = {}
   let rotate = 0
-  const taken = new Set(slots.filter((s) => s.time).map((s) => `${s.date} ${s.time}`))
-  // The best time, or two hours later (and so on) when another post of the plan has it
-  const freeTime = (date, best) => {
-    let [h, m] = best.split(':').map(Number)
-    for (let i = 0; i < 12; i++) {
-      const at = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-      if (!taken.has(`${date} ${at}`)) {
-        taken.add(`${date} ${at}`)
-        return at
-      }
-      h = h + 2 > 21 ? 8 + (h % 2) : h + 2
-      if (i === 6) m = (m + 15) % 60
-    }
-    return best
-  }
-  const planned = slots.map((s) => {
+  return slots.map((s) => {
     const pool = s.pool?.length ? s.pool : themes.map((t) => t.id)
     const theme = s.theme || pool[rotate++ % pool.length]
     const chans = s.channels.length ? s.channels : themeChannels[theme] || ['instagram', 'linkedin']
     const weekend = [0, 6].includes(fromISODate(s.date).getDay())
-    const best = bestTime[chans[0]][weekend ? 1 : 0]
-    const time = s.time || freeTime(s.date, best)
+    const time = s.time || bestTime[chans[0]][weekend ? 1 : 0]
 
     const list = ideas[theme] || ['Post idea']
     const n = used[theme] = (used[theme] || 0) + 1
@@ -205,33 +162,10 @@ export async function generatePlan(slots, company) {
     const why = [
       !s.theme && 'theme rotated',
       !s.channels.length && `${chans.map((c) => channelName[c]).join(' + ')} suit this theme`,
-      !s.time && `${channelName[chans[0]]} does best around ${best}${weekend ? ' on weekends' : ''}`,
+      !s.time && `${channelName[chans[0]]} does best around ${time}${weekend ? ' on weekends' : ''}`,
       !s.topic && 'title from idea bank',
     ].filter(Boolean).join(' · ')
 
     return { date: s.date, time, title, theme, channels: chans, status: 'Draft', why: why || 'Taken from your file' }
   })
-  return withAiTitles(planned, slots, company)
-}
-
-// Swaps idea-bank titles for AI-written ones. Titles from your file stay as they are.
-async function withAiTitles(planned, slots, company) {
-  const open = planned.map((p, i) => (slots[i].topic ? -1 : i)).filter((i) => i >= 0).slice(0, 60)
-  if (!open.length) return { posts: planned, aiError: '' }
-  try {
-    const { titles } = await planWithAi({
-      company,
-      slots: open.map((i) => {
-        const p = planned[i]
-        return { date: p.date, theme: themes.find((t) => t.id === p.theme)?.name || p.theme, channels: p.channels.map((c) => channelName[c] || c) }
-      }),
-    })
-    open.forEach((i, n) => {
-      if (!titles?.[n]) return
-      planned[i] = { ...planned[i], title: titles[n], why: planned[i].why.replace('title from idea bank', 'title written by AI') }
-    })
-    return { posts: planned, aiError: '' }
-  } catch (err) {
-    return { posts: planned, aiError: err.message }
-  }
 }

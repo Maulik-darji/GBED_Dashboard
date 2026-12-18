@@ -1,5 +1,5 @@
 // GET /api/auth/entra/callback?code=… — finishes Microsoft sign-in.
-import { createAccount, findPerson } from '../../_lib/accounts.js'
+import { findUser } from '../../_lib/config.js'
 import { domainAllowed, entraReady, exchangeCode } from '../../_lib/entra.js'
 import { allowMethods, clientIp, cookie, isHttps, parseCookies, redirect, route } from '../../_lib/http.js'
 import { limit } from '../../_lib/rateLimit.js'
@@ -9,7 +9,7 @@ import { startSession } from '../../_lib/session.js'
 const base = (process.env.BASE_PATH || '/').replace(/\/?$/, '/')
 const fail = (res, req, reason) =>
   redirect(res, `${base}login?error=${encodeURIComponent(reason)}`, {
-    'Set-Cookie': cookie('gbed_pkce', '', { maxAge: 0, secure: isHttps(req), sameSite: 'Lax', path: `${base}api/auth/entra` }),
+    'Set-Cookie': cookie('gbed_pkce', '', { maxAge: 0, secure: isHttps(req), sameSite: 'Lax', path: '/api/auth/entra' }),
   })
 
 export default route(async (req, res) => {
@@ -32,23 +32,16 @@ export default route(async (req, res) => {
     return fail(res, req, 'microsoft-failed')
   }
 
-  if (!identity.confirmed || !domainAllowed(identity.email)) {
+  const user = identity.confirmed && domainAllowed(identity.email) ? findUser(identity.email) : null
+  if (!user) {
     req.log.warn('auth.entra.refused', { email: maskEmail(identity.email), confirmed: identity.confirmed, domainAllowed: domainAllowed(identity.email) })
     return fail(res, req, 'not-allowed')
   }
-  let user = await findPerson(identity.email)
-  // First Microsoft sign-in of a company email: ask the admin for access
-  if (!user) {
-    await createAccount({ email: identity.email, name: identity.name || identity.email, department: '', codeHash: '', via: 'microsoft' })
-    req.log.info('auth.entra.access_requested', { email: maskEmail(identity.email) })
-    return fail(res, req, 'pending')
-  }
-  if (user.status !== 'active') return fail(res, req, user.status === 'pending' ? 'pending' : 'not-allowed')
 
   startSession(req, res, user, 'microsoft')
   req.log.info('auth.login.succeeded', { email: user.email, role: user.role, via: 'microsoft' })
   // startSession set the session cookie; add the PKCE clean-up next to it
   const session = res.getHeader('Set-Cookie')
-  res.setHeader('Set-Cookie', [session, cookie('gbed_pkce', '', { maxAge: 0, secure: isHttps(req), sameSite: 'Lax', path: `${base}api/auth/entra` })])
+  res.setHeader('Set-Cookie', [session, cookie('gbed_pkce', '', { maxAge: 0, secure: isHttps(req), sameSite: 'Lax', path: '/api/auth/entra' })])
   redirect(res, `${base}master`)
 })

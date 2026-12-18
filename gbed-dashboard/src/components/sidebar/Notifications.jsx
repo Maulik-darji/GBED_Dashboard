@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom'
 import { useApprovalQueue, useNotifications } from '../../hooks/useApprovals'
 import { useApprovalStore } from '../../store/approvalStore'
 import { useCompanyStore } from '../../store/companyStore'
-import useMenuPlace from '../ui/useMenuPlace'
 import usePopover from '../ui/usePopover'
 
 const icons = {
@@ -16,9 +15,8 @@ const icons = {
   sample: [Info, 'text-muted'],
 }
 
-export default function Notifications({ collapsed, onGo }) {
+export default function Notifications({ collapsed }) {
   const { open, toggle, ref, setOpen } = usePopover()
-  const place = useMenuPlace(open, ref, 'desktop')
   const close = () => setOpen(false)
   const items = useNotifications()
   const queue = useApprovalQueue()
@@ -32,7 +30,6 @@ export default function Notifications({ collapsed, onGo }) {
     if (!n.to) return
     if (n.company) setCompany(n.company) // the post may belong to another group company
     close()
-    onGo?.()
     navigate(n.to)
   }
 
@@ -41,7 +38,6 @@ export default function Notifications({ collapsed, onGo }) {
       <button
         type="button"
         onClick={toggle}
-        aria-expanded={open}
         aria-label={`Notifications${unread ? `, ${unread} new` : ''}`}
         title={collapsed ? 'Notifications' : undefined}
         className={clsx(
@@ -61,7 +57,7 @@ export default function Notifications({ collapsed, onGo }) {
       </button>
 
       {open && (
-        <div style={place} className="anim-pop z-30 overflow-y-auto rounded-ui border border-line bg-card p-2 shadow-xl lg:w-96">
+        <div className="anim-pop absolute bottom-full left-0 z-30 mb-2 w-full rounded-ui border border-line bg-card p-2 shadow-xl lg:bottom-0 lg:left-full lg:mb-0 lg:ml-3 lg:w-96">
           <div className="flex items-center justify-between px-2 pb-2 pt-1">
             <p className="text-sm font-bold">Notifications <span className="ml-1 text-xs font-normal text-muted">{unread} new</span></p>
             {unread > 0 && (
@@ -74,13 +70,13 @@ export default function Notifications({ collapsed, onGo }) {
           {queue.length > 0 && (
             <button
               type="button"
-              onClick={() => { close(); onGo?.(); navigate('/approvals') }}
+              onClick={() => { close(); navigate('/approvals') }}
               className="mb-1.5 flex w-full items-center gap-2.5 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2.5 text-left transition hover:border-warn"
             >
               <ClipboardCheck size={17} className="shrink-0 text-warn" />
               <span className="flex-1">
                 <span className="block text-sm font-bold">{queue.length} post{queue.length === 1 ? '' : 's'} waiting for your approval</span>
-                <span className="block text-xs text-muted">Open Content Manager to review them</span>
+                <span className="block text-xs text-muted">Open Approvals to review them</span>
               </span>
               <span className="text-sm font-bold text-warn">→</span>
             </button>

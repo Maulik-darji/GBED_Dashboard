@@ -14,29 +14,7 @@ create table if not exists public.team_members (
   role        text not null check (role in ('admin', 'team')),
   department  text,
   active      boolean not null default true,
-  -- Accounts added by an admin, and Microsoft access requests (api/_lib/accounts.js)
-  status      text not null default 'pending' check (status in ('pending', 'active', 'denied')),
-  code_hash   text,
-  via         text not null default 'code' check (via in ('code', 'microsoft')),
-  -- Temporary password from IT: must choose their own at first sign-in (api/_lib/passwordAuth.js)
-  must_change          boolean not null default false,
-  temp_expires_at      timestamptz,
-  password_changed_at  timestamptz,
-  decided_at  timestamptz,
-  decided_by  text,
   created_at  timestamptz not null default now()
-);
-
--- Already made the table before temporary passwords existed? Add the columns:
-alter table public.team_members add column if not exists must_change boolean not null default false;
-alter table public.team_members add column if not exists temp_expires_at timestamptz;
-alter table public.team_members add column if not exists password_changed_at timestamptz;
-
--- Page access rules (api/_lib/access.js): one row, key 'access'
-create table if not exists public.app_settings (
-  key         text primary key,
-  value       jsonb not null,
-  updated_at  timestamptz not null default now()
 );
 
 create table if not exists public.posts (
@@ -63,12 +41,6 @@ create table if not exists public.audit_log (
 alter table public.team_members enable row level security;
 alter table public.posts        enable row level security;
 alter table public.audit_log    enable row level security;
-alter table public.app_settings enable row level security;
 
 -- Also stop the anon and authenticated roles from touching these tables at all
-revoke all on public.team_members, public.posts, public.audit_log, public.app_settings from anon, authenticated;
-
--- Let the dashboard's server key (service_role / sb_secret_…) use them. Newer
--- Supabase projects don't grant this by default ("permission denied for table").
-grant select, insert, update, delete on public.team_members, public.posts, public.audit_log, public.app_settings to service_role;
-grant usage, select on all sequences in schema public to service_role;
+revoke all on public.team_members, public.posts, public.audit_log from anon, authenticated;
