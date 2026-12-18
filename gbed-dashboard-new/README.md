@@ -26,7 +26,7 @@ debugging with request IDs and logs, tests, and how to add a route.
 
 ## Deploy (Vercel)
 
-1. Import the repository in Vercel with **Root Directory** = `gbed-dashboard`.
+1. Import the repository in Vercel with **Root Directory** = `gbed-dashboard-new`.
 2. Add every variable from `.env.example` under **Settings → Environment Variables**
    (at minimum `SESSION_SECRET`, `GBED_USERS`, `APP_ORIGIN`).
 3. Deploy. Security headers, caching and routing come from `vercel.json`.
