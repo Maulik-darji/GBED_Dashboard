@@ -1,3 +1,4 @@
+import { demoOnly } from '../config/demo'
 // SAMPLE competitor posts for LinkedIn, Instagram, Facebook and X.
 // These sites need a signed-in account to read posts, so the posts and their
 // numbers below are made up for the demo. The profile links are real: they were
@@ -105,7 +106,8 @@ companies.forEach(([name, work, size], ci) => {
 
 const n = (v) => v.toLocaleString('en-IN')
 
-export const samplePosts = rows.map((r, i) => {
+// SAMPLE: only with demo data on, and only every eighth one to keep it short
+export const samplePosts = demoOnly(rows.filter((_, i) => i % 8 === 0)).map((r, i) => {
   const interactions = r.likes + r.comments + r.shares
   return {
     id: `sample-${i}`,

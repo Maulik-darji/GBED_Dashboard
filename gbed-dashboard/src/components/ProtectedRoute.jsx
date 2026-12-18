@@ -14,6 +14,11 @@ export default function ProtectedRoute({ roles }) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
+  // Signed in with a temporary password: choosing their own comes first
+  if (user.mustChangePassword && location.pathname !== '/set-password') {
+    return <Navigate to="/set-password" replace />
+  }
+
   if (roles && !roles.includes(user.role)) {
     return <Navigate to="/" replace />
   }

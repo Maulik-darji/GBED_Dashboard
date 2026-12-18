@@ -31,3 +31,6 @@ export const usePlannerStore = create((set, get) => ({
     set({ added })
   },
 }))
+
+// Another tab changed it: use its version, so saving here doesn't undo it
+globalThis.window?.addEventListener('storage', (e) => e.key === KEY && usePlannerStore.setState({ added: loadAdded() }))

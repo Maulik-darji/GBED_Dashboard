@@ -45,8 +45,9 @@ export const useCompetitorStore = create((set, get) => ({
     if (list.some((c) => c.name.toLowerCase() === name.toLowerCase())) return
     const known = defaultCompetitors.find((c) => c.name.toLowerCase() === name.toLowerCase())
     const used = new Set(list.map((c) => c.color))
-    const competitor = known || {
-      id: `c-${Date.now()}`,
+    // Known, unless it is on the list already under another name
+    const competitor = known && !list.some((c) => c.id === known.id) ? known : {
+      id: `c-${crypto.randomUUID()}`,
       name,
       focus,
       color: palette.find((p) => !used.has(p)) || palette[list.length % palette.length],
@@ -54,7 +55,13 @@ export const useCompetitorStore = create((set, get) => ({
     get().setList([...list, competitor])
   },
 
-  rename: (id, name) => get().setList(get().list().map((c) => (c.id === id ? { ...c, name } : c))),
+  /** false when another company on the list has that name */
+  rename: (id, name) => {
+    const list = get().list()
+    if (list.some((c) => c.id !== id && c.name.toLowerCase() === name.toLowerCase())) return false
+    get().setList(list.map((c) => (c.id === id ? { ...c, name } : c)))
+    return true
+  },
   remove: (id) => get().setList(get().list().filter((c) => c.id !== id)),
   reset: () => {
     const byCompany = { ...get().byCompany }
@@ -63,6 +70,9 @@ export const useCompetitorStore = create((set, get) => ({
     set({ byCompany })
   },
 }))
+
+// Another tab changed it: use its version, so saving here doesn't undo it
+globalThis.window?.addEventListener('storage', (e) => e.key === KEY && useCompetitorStore.setState({ byCompany: load() }))
 
 // Hook: the competitor list for the company picked in the sidebar
 export function useCompetitors() {

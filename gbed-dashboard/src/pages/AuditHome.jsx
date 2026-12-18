@@ -54,6 +54,7 @@ export default function AuditHome() {
       upcoming: { title: 'Due soonest', items: stats.openItems.slice(0, 6).map((f) => ({ title: f.title, meta: `${dueText(f.due, today)} · ${f.audit}`, badge: f.severity })), empty: 'Nothing coming up.' },
       feed: {
         title: 'Fix these first',
+        empty: 'No open findings.',
         items: [...stats.openItems]
           .sort((a, b) => severityRank[a.severity] - severityRank[b.severity] || a.raised.localeCompare(b.raised))
           .slice(0, 6)
@@ -91,9 +92,11 @@ export default function AuditHome() {
           </div>
           <p className="mb-3 text-xs text-muted">
             <span className="font-bold text-text">{data.trend.summary}</span>
-            <span className={`ml-2 rounded px-1.5 py-0.5 font-bold ${data.trend.deltaTone === 'danger' ? 'bg-danger-bg text-danger' : 'bg-good/15 text-good'}`}>
-              {data.trend.delta}
-            </span>
+            {data.trend.delta && (
+              <span className={`ml-2 rounded px-1.5 py-0.5 font-bold ${data.trend.deltaTone === 'danger' ? 'bg-danger-bg text-danger' : 'bg-good/15 text-good'}`}>
+                {data.trend.delta}
+              </span>
+            )}
           </p>
           <TrendChart data={data.trend.data} series={data.trend.series} />
         </Card>

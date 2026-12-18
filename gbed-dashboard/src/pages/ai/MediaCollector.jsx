@@ -1,16 +1,19 @@
 import clsx from 'clsx'
 import { Film, Folder, ImagePlus, LoaderCircle, Search, Sparkles, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import MediaPreview from '../../components/media/MediaPreview'
 import UploadDialog from '../../components/media/UploadDialog'
 import PageHeader from '../../components/ui/PageHeader'
 import SampleNote from '../../components/ui/SampleNote'
+import SelectMenu from '../../components/ui/SelectMenu'
 import { categories, categoryById, OTHER } from '../../services/categorise'
 import { useAuthStore } from '../../store/authStore'
 import { companyById, companyOf } from '../../config/companies'
 import { useCompanyStore } from '../../store/companyStore'
 import { useMediaStore } from '../../store/mediaStore'
 import { formatBytes } from '../../utils/format'
+import usePageState from '../../hooks/usePageState'
 
 const MAX_BYTES = 500 * 1e6 // 500 MB per file
 const isMedia = (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
@@ -69,7 +72,8 @@ function FolderCard({ name, color, count, active, onClick }) {
 // Media Collector: the company's shared pool of photos and videos, sorted by AI.
 export default function MediaCollector() {
   const user = useAuthStore((s) => s.user)
-  const { items: allItems, loaded, working, load, upload, removeDemo } = useMediaStore()
+  const canOpen = useAuthStore((s) => s.canOpen)
+  const { items: allItems, loaded, working, error, load, upload } = useMediaStore()
   const company = useCompanyStore((st) => st.company)
   // Only this group company's files
   const items = useMemo(() => allItems.filter((i) => companyOf(i) === company), [allItems, company])
@@ -78,10 +82,10 @@ export default function MediaCollector() {
   const [pending, setPending] = useState(null) // files waiting for the details form
   const [skipped, setSkipped] = useState([])
   const [dragging, setDragging] = useState(false)
-  const [groupBy, setGroupBy] = useState('category') // 'category' | 'project'
-  const [folder, setFolder] = useState('all')
-  const [kind, setKind] = useState('all')
-  const [query, setQuery] = useState('')
+  const [groupBy, setGroupBy] = usePageState('media.groupBy', 'category', (v) => v === 'category' || v === 'project')
+  const [savedFolder, setFolder] = usePageState('media.folder', 'all', (v) => typeof v === 'string')
+  const [kind, setKind] = usePageState('media.kind', 'all', (v) => typeof v === 'string')
+  const [query, setQuery] = usePageState('media.search', '', (v) => typeof v === 'string')
   const [open, setOpen] = useState(null)
 
   useEffect(() => { load() }, [load])
@@ -109,6 +113,9 @@ export default function MediaCollector() {
     }
     return suggestions.project.map((p) => ({ id: p, name: p, color: '#f58220', count: items.filter((i) => i.project === p).length }))
   }, [groupBy, items, suggestions.project])
+
+  // The open folder, unless it belongs to another company or is empty now
+  const folder = folders.some((f) => f.id === savedFolder) ? savedFolder : 'all'
 
   const shown = items.filter((i) => {
     if (folder !== 'all' && (groupBy === 'category' ? i.category : i.project) !== folder) return false
@@ -156,11 +163,13 @@ export default function MediaCollector() {
         {items.some((i) => i.demo) && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui border border-line bg-card px-3 py-2 text-sm">
             <span className="text-muted">
-              Showing <span className="font-bold text-text">{items.filter((i) => i.demo).length} demo files</span> so you can try the page.
+              Showing <span className="font-bold text-text">{items.filter((i) => i.demo).length} demo files</span> (demo data is on).
             </span>
-            <button type="button" onClick={() => removeDemo((i) => companyOf(i) === company)} className="text-xs font-bold text-danger hover:underline">
-              Remove demo files
-            </button>
+            {canOpen('settings') && (
+              <Link to="/settings" className="text-xs font-bold text-brand hover:underline">
+                Turn demo data off in Settings
+              </Link>
+            )}
           </div>
         )}
 
@@ -179,6 +188,7 @@ export default function MediaCollector() {
           <span className="text-xs text-muted">Images and videos up to {formatBytes(MAX_BYTES)} each. You’ll be asked which project they belong to.</span>
         </button>
 
+        {error && <p role="alert" className="rounded-ui bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
         {skipped.length > 0 && (
           <p className="rounded-ui bg-danger-bg px-3 py-2 text-sm text-danger">
             Skipped {skipped.length} file{skipped.length > 1 ? 's' : ''} that aren’t images or videos, or are over {formatBytes(MAX_BYTES)}: {skipped.slice(0, 3).join(', ')}{skipped.length > 3 ? '…' : ''}
@@ -247,11 +257,13 @@ export default function MediaCollector() {
                   className="w-full rounded-ui border border-line bg-card py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand"
                 />
               </label>
-              <select value={kind} onChange={(e) => setKind(e.target.value)} className="rounded-ui border border-line bg-card px-3 py-2.5 text-sm">
-                <option value="all">Images and videos</option>
-                <option value="image">Images only</option>
-                <option value="video">Videos only</option>
-              </select>
+              <SelectMenu
+                value={kind}
+                options={[{ value: 'all', label: 'Images and videos' }, { value: 'image', label: 'Images only' }, { value: 'video', label: 'Videos only' }]}
+                onChange={setKind}
+                ariaLabel="Show"
+                className="w-48 bg-card"
+              />
             </div>
 
             {/* Grid */}

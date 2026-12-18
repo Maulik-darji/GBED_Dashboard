@@ -55,6 +55,14 @@ async function hit(bucket, id, windowSec) {
   return memoryHit(key, windowSec)
 }
 
+/** "14 min 5 s", "40 s": how long until the limit resets. Exported for tests. */
+export function waitText(seconds) {
+  const s = Math.max(1, Math.ceil(seconds))
+  const m = Math.floor(s / 60)
+  const rest = s % 60
+  return m ? `${m} min${rest ? ` ${rest} s` : ''}` : `${s} s`
+}
+
 /**
  * Count one request for `id` in `bucket`; throw 429 once it is over `max`
  * within `windowSec` seconds.
@@ -66,7 +74,7 @@ export async function limit(bucket, id, max, windowSec) {
   const { count, retryAfter } = await hit(bucket, id, windowSec)
   if (count > max) {
     log.warn('ratelimit.blocked', { bucket, count, max, retryAfter })
-    throw new HttpError(429, 'Too many attempts. Please wait a few minutes and try again.', { 'Retry-After': String(retryAfter) })
+    throw new HttpError(429, `Too many attempts. Try again in ${waitText(retryAfter)}.`, { 'Retry-After': String(retryAfter) })
   }
 }
 

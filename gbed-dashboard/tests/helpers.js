@@ -31,6 +31,7 @@ export function makeRes() {
     headersSent: false,
     setHeader: (k, v) => { headers[k.toLowerCase()] = v },
     getHeader: (k) => headers[k.toLowerCase()],
+    write: (chunk) => { body += chunk; res.headersSent = true },
     end: (chunk = '') => { body += chunk; res.headersSent = true },
   }
   return {

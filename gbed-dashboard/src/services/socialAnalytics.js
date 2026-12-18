@@ -6,7 +6,7 @@
 // older posts too, not only posts published in the period.
 
 import { channels as allChannels } from '../config/platforms'
-import { addDays, fromISODate } from '../utils/date'
+import { addDays, fromISODate, toISODate } from '../utils/date'
 import { engagementFor } from './postInsights'
 import { accountLedger, accountTotal as total, dataThrough } from './socialLedger'
 
@@ -15,17 +15,20 @@ export { dataThrough }
 const addUp = (list, k) => (list.every((x) => x[k] == null) ? null : list.reduce((s, x) => s + (x[k] || 0), 0))
 const rate = (t) => (t.views ? t.engagements / t.views : 0)
 const shortDate = (iso) => fromISODate(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+const monthShort = (iso) => fromISODate(iso).toLocaleDateString('en-IN', { month: 'short' })
 
 // The channels a company is on: the ones it posts to
 export const channelsOf = (company, posts) =>
   allChannels.map((c) => c.id).filter((id) => posts.some((p) => p.company === company && p.channels.includes(id)))
 
-// Everything the dashboard shows for these companies over the last `days` days
-export function socialOverview({ companyIds, posts, days }) {
-  const end = dataThrough()
-  const start = addDays(end, -(days - 1))
-  const prevEnd = addDays(start, -1)
-  const prevStart = addDays(prevEnd, -(days - 1))
+// Everything the dashboard shows for these companies in a period
+// (services/periods.js: { start, end, prevStart, prevEnd, step }), compared
+// with the period before it. Without a period: the last `days` days.
+export function socialOverview({ companyIds, posts, period, days = 28 }) {
+  const end = period?.end ?? dataThrough()
+  const start = period?.start ?? addDays(end, -(days - 1))
+  const prevEnd = period?.prevEnd ?? addDays(start, -1)
+  const prevStart = period?.prevStart ?? addDays(prevEnd, -(days - 1))
 
   // Every account (company × channel) with its daily rows
   const accounts = companyIds.flatMap((company) => {
@@ -73,18 +76,21 @@ export function socialOverview({ companyIds, posts, days }) {
     }))
     .sort((a, b) => b.views - a.views)
 
-  // Trend: one point per day for 7 / 28 days, one per week for longer periods
-  const step = days > 28 ? 7 : 1
+  // Trend: one point per day, or per month for a year
+  const monthly = period?.step === 'month'
   const trend = []
-  for (let from = start; from <= end; from = addDays(from, step)) {
-    const to = step === 1 ? from : [addDays(from, step - 1), end].sort()[0]
+  for (let from = start; from <= end;) {
+    const d = fromISODate(from)
+    const next = monthly ? toISODate(new Date(d.getFullYear(), d.getMonth() + 1, 1)) : addDays(from, 1)
+    const to = [addDays(next, -1), end].sort()[0]
     const parts = accounts.map((a) => total(a.rows, from, to))
     trend.push({
-      week: shortDate(from), // the day, or the first day of the week
+      week: monthly ? monthShort(from) : shortDate(from), // the day, or the month
       views: addUp(parts, 'views') || 0,
       engagements: addUp(parts, 'engagements') || 0,
       followers: addUp(parts, 'net') || 0,
     })
+    from = next
   }
 
   // Best posts published in the period, by interactions (totals since posting)

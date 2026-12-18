@@ -71,7 +71,10 @@ export function isHttps(req) {
 export function ownOrigin(req) {
   if (process.env.APP_ORIGIN) return process.env.APP_ORIGIN.replace(/\/$/, '')
   const host = req.headers['x-forwarded-host'] || req.headers.host
-  return `${isHttps(req) ? 'https' : 'http'}://${host}`
+  // `npm run preview` is production mode, but still plain http on this computer
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host || '')
+  const https = local ? req.headers['x-forwarded-proto'] === 'https' : isHttps(req)
+  return `${https ? 'https' : 'http'}://${host}`
 }
 
 /**
@@ -95,15 +98,15 @@ export function allowMethods(req, ...methods) {
 }
 
 /**
- * Read a JSON object body, at most MAX_BODY_BYTES. Only application/json is
+ * Read a JSON object body, at most `maxBytes`. Only application/json is
  * accepted, which also stops plain HTML forms from posting here.
  * @returns {Promise<Record<string, unknown>>}
  * @throws {HttpError} 400 bad JSON, 413 too large, 415 wrong content type
  */
-export async function readJson(req) {
+export async function readJson(req, maxBytes = MAX_BODY_BYTES) {
   const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase()
   if (type !== 'application/json') throw new HttpError(415, 'Unsupported content type')
-  if (Number(req.headers['content-length'] || 0) > MAX_BODY_BYTES) throw new HttpError(413, 'Request too large')
+  if (Number(req.headers['content-length'] || 0) > maxBytes) throw new HttpError(413, 'Request too large')
 
   // Vercel may have parsed the body already
   if (req.body !== undefined && req.body !== null) {
@@ -115,7 +118,7 @@ export async function readJson(req) {
   const chunks = []
   for await (const chunk of req) {
     size += chunk.length
-    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request too large')
+    if (size > maxBytes) throw new HttpError(413, 'Request too large')
     chunks.push(chunk)
   }
   return parseObject(Buffer.concat(chunks).toString('utf8'))

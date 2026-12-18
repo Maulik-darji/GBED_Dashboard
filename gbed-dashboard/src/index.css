@@ -2,24 +2,24 @@
 
 /* ---------- Theme tokens (the site has one, light theme) ---------- */
 :root {
-  --page: #f5f0e5;
-  --sidebar: #fbf8f1; /* light cream */
-  --card: #fffdf8;
-  --hover: #ebe4d3;
-  --line: #e7dfce;
+  --page: #faf6ec;
+  --sidebar: #fefcf7; /* light cream */
+  --card: #ffffff;
+  --hover: #f1e9d6;
+  --line: #ebe3d0;
   --text: #16130f;
-  --muted: #7a7264;
+  --muted: #746a59;
 
   --brand: #f58220;
   --brand-hover: #dc6d0e;
   --on-brand: #ffffff;
 
-  --good: #3f7255;
-  --good-bar: #2f5a42;
-  --danger: #b3402c;
-  --danger-bg: #f8e7e1;
-  --warn: #c98a12;
-  --info: #2f6f8f;
+  --good: #2f7b53;
+  --good-bar: #256545;
+  --danger: #c43e27;
+  --danger-bg: #fdeae4;
+  --warn: #cb8708;
+  --info: #24769f;
 }
 
 /* ---------- Expose the tokens as Tailwind classes ---------- */
@@ -43,12 +43,22 @@
 
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --radius-ui: 12px;
+  /* Corner roundness for the whole site (kept low on purpose).
+     rounded-full (pills, avatars, switches) is not affected. */
+  --radius-ui: 7px;   /* buttons, inputs */
+  --radius-md: 4px;   /* small badges */
+  --radius-lg: 5px;   /* icon tiles, small boxes */
+  --radius-xl: 7px;   /* panels inside cards */
+  --radius-2xl: 9px;  /* cards */
+  --radius-3xl: 12px; /* sign-in card */
 }
 
 /* ---------- Base styles ---------- */
 html {
   color-scheme: light;
+  /* No rubber-band bounce at the top and bottom on a Mac. Only up and down:
+     swiping sideways to go back still works. */
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -82,6 +92,11 @@ body {
 }
 
 .anim-page { animation: page-in 280ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+/* What a tab shows, when switching tabs: starts half visible, so nothing blinks */
+@keyframes tab-in {
+  from { opacity: 0.4; }
+}
+.anim-tab { animation: tab-in 220ms ease-out backwards; }
 .anim-fade { animation: fade-in 200ms ease-out backwards; }
 .anim-pop { animation: pop-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; transform-origin: top; }
 .anim-dialog { animation: dialog-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
@@ -94,6 +109,24 @@ body {
 .anim-stagger > *:nth-child(6) { animation-delay: 350ms; }
 .anim-stagger > *:nth-child(n + 7) { animation-delay: 420ms; }
 .gauge-arc { animation: gauge-draw 900ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards 120ms; }
+
+/* Insights panel: slides in from the right, and back out when closed */
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+}
+@keyframes drawer-out {
+  to { transform: translateX(100%); }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+}
+.anim-drawer { animation: drawer-in 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.anim-drawer-out { animation: drawer-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards; }
+.anim-fade-out { animation: fade-out 220ms ease-in forwards; }
+.anim-bar { animation: bar-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards 250ms; transform-origin: left; }
 
 /* A small press when clicking buttons and links that look like buttons */
 @layer base {
@@ -128,15 +161,10 @@ body {
 .login-glow { animation: glow-drift 14s ease-in-out infinite; }
 
 /* Loading screen while the sign-in is checked */
-@keyframes splash-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.03); }
-}
 @keyframes splash-slide {
   from { transform: translateX(-100%); }
   to { transform: translateX(250%); }
 }
-.splash-logo { animation: splash-breathe 1.8s ease-in-out infinite; }
 .splash-bar {
   position: relative;
   width: 120px;
@@ -162,7 +190,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-glow, .splash-logo { animation: none !important; }
+  .login-glow { animation: none !important; }
   *, *::before, *::after {
     animation-duration: 1ms !important;
     animation-delay: 0ms !important;

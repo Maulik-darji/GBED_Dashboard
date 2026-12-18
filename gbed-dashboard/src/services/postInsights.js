@@ -3,11 +3,12 @@
 // always the same for the same post, so the demo is stable.
 // When the social APIs are connected, replace engagementFor() with real insights.
 
-import { users } from '../data/users'
+import { people } from '../store/directoryStore'
 import { channelById } from '../config/platforms'
 import { hasMetric } from '../config/socialApis'
 import { themeById } from '../data/planner'
-import { daysBetween, todayISO } from '../utils/date'
+import { daysBetween, toISODate, todayISO } from '../utils/date'
+import { byMonth } from './postList'
 import { postDaysOn } from './socialLedger'
 
 // A post is a Draft, then Scheduled once approved, then Published. URL name for each, e.g. /posts/draft
@@ -25,11 +26,11 @@ export const isWaiting = (post) => post.status === 'Draft' && post.approval === 
 // Text for a post's status badge
 export const statusLabel = (post) => (isWaiting(post) ? 'Sent for approval' : post.status)
 
-// Same order as the Home lists: newest first for the past, soonest first for what's ahead
+// Same order as the Content calendar, so Previous / Next follow its rows
 export function sortForStatus(posts, status) {
-  const key = (p) => p.date + (p.time || '')
-  const newest = status === 'Published'
-  return [...posts].sort((a, b) => (newest ? key(b).localeCompare(key(a)) : key(a).localeCompare(key(b))))
+  const key = (p) => `${p.date} ${p.time || ''}`
+  const sorted = [...posts].sort((a, b) => key(a).localeCompare(key(b)))
+  return byMonth(sorted, status === 'Published').flatMap((m) => m.posts)
 }
 
 // Small repeatable "random" number between 0 and 1 for a post + salt
@@ -117,7 +118,7 @@ export function engagementFor(post) {
 // When it goes out / how long it has waited
 export function timingFor(post) {
   const d = daysBetween(todayISO(), post.date)
-  if (post.status === 'Scheduled') return d <= 0 ? 'Goes out today' : `Goes out in ${d} day${d === 1 ? '' : 's'}`
+  if (post.status === 'Scheduled') return d < 0 ? `Its date passed ${-d} day${d === -1 ? '' : 's'} ago` : d === 0 ? 'Goes out today' : `Goes out in ${d} day${d === 1 ? '' : 's'}`
   if (isWaiting(post)) {
     const waited = waitedDays(post)
     return waited ? `Waiting ${waited} day${waited === 1 ? '' : 's'} for approval` : 'Sent for approval today'
@@ -148,15 +149,20 @@ export const enrich = (p) => ({ ...p, eng: engagementFor(p), timing: timingFor(p
 
 // ---------- Who wrote a post, and how long it has waited ----------
 // SAMPLE: posts don't store their author yet, so each one gets a team member.
-const writers = users.filter((u) => u.role === 'team' && ['Social media', 'Content', 'Design', 'GBED'].includes(u.department))
+const writers = () => {
+  const team = people().filter((u) => u.role === 'team')
+  return team.length ? team : people()
+}
 
 export function authorFor(post) {
-  if (post.author) return users.find((u) => u.email === post.author) || writers[0]
-  return writers[Math.floor(seeded(post.id, 'author') * writers.length)]
+  const all = writers()
+  if (post.author?.email) return post.author // already looked up
+  if (post.author) return people().find((u) => u.email === post.author) || { email: post.author, name: post.author }
+  return all[Math.floor(seeded(post.id, 'author') * all.length)]
 }
 
 // Days a post has been waiting for approval
 export function waitedDays(post) {
-  if (post.decision?.at) return Math.max(0, daysBetween(post.decision.at.slice(0, 10), todayISO()))
+  if (post.decision?.at) return Math.max(0, daysBetween(toISODate(new Date(post.decision.at)), todayISO()))
   return 1 + Math.floor(seeded(post.id, 'wait') * 4)
 }

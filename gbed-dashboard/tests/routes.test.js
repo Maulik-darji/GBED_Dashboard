@@ -20,7 +20,7 @@ describe('public routes', () => {
 
   it('providers only gives true/false', async () => {
     const { json } = await call(providers)
-    assert.equal(json.code, true)
+    assert.deepEqual(Object.keys(json).sort(), ['microsoft'])
     assert.equal(json.microsoft, false)
   })
 })
