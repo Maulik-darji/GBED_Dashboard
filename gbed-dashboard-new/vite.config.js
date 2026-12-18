@@ -8,14 +8,15 @@ import { defineConfig, loadEnv } from 'vite'
 // Runs the serverless functions in api/ inside the local dev server, so
 // `npm run dev` behaves like Vercel. In production Vercel runs them itself.
 // Only paths made of lowercase letters, digits, "-" and "/" are routed, and
-// nothing under api/_lib (helpers, never routes).
+// nothing in a folder starting with "_" (helpers, never routes). As in
+// vercel.json, api/auth.js answers everything under /api/auth/.
 function localApi(load) {
   const root = path.resolve('api')
   return async (req, res) => {
     const pathname = new URL(req.originalUrl || req.url, 'http://local').pathname
     const route = pathname.replace(/^\/api\//, '')
     // Anything under /api that isn't a route is a 404 (never the source files)
-    const file = path.join(root, `${route}.js`)
+    const file = path.join(root, `${route.startsWith('auth/') ? 'auth' : route}.js`)
     if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(route) || !file.startsWith(root + path.sep) || !fs.existsSync(file)) {
       res.statusCode = 404
       res.setHeader('Content-Type', 'application/json')
