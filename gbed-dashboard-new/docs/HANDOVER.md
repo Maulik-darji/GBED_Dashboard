@@ -52,7 +52,7 @@ displays what `/api/auth/session` says.
 
 ```
 gbed-dashboard/
-├── api/                      SERVER — every file here except _lib/ is a URL
+├── api/                      SERVER — every file here except _folders/ is a URL
 │   ├── _lib/                 shared helpers (never served)
 │   │   ├── config.js         ALL settings and secrets, read from env vars
 │   │   ├── http.js           route() wrapper, HttpError, body reading, CSRF check
@@ -62,12 +62,13 @@ gbed-dashboard/
 │   │   ├── rateLimit.js      attempt limits (memory or Upstash Redis)
 │   │   ├── entra.js          Microsoft Entra ID via Supabase (switched off)
 │   │   └── supabase.js       server-only database helper (placeholder)
-│   ├── auth/login.js         POST /api/auth/login
-│   ├── auth/logout.js        POST /api/auth/logout
-│   ├── auth/session.js       GET  /api/auth/session
-│   ├── auth/providers.js     GET  /api/auth/providers
-│   ├── auth/entra/start.js   GET  /api/auth/entra/start
-│   ├── auth/entra/callback.js GET /api/auth/entra/callback
+│   ├── auth.js               picks the /api/auth/... route (one Vercel function)
+│   ├── _auth/login.js        POST /api/auth/login
+│   ├── _auth/logout.js       POST /api/auth/logout
+│   ├── _auth/session.js      GET  /api/auth/session
+│   ├── _auth/providers.js    GET  /api/auth/providers
+│   ├── _auth/entra/start.js  GET  /api/auth/entra/start
+│   ├── _auth/entra/callback.js GET /api/auth/entra/callback
 │   ├── integrations/status.js GET /api/integrations/status (admin)
 │   └── health.js             GET  /api/health
 ├── src/                      BROWSER
