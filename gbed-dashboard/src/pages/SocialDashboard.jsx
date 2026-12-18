@@ -1,44 +1,29 @@
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, CalendarClock, ClipboardCheck, Eye, FilePen, Heart, Info, Percent, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, ClipboardCheck, Eye, FilePen, FileText, Heart, Percent, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import TrendChart from '../components/charts/TrendChart'
 import { Change, KpiTile, Segmented, SectionTitle } from '../components/dashboard/DashboardBits'
-import KpiInsights from '../components/dashboard/KpiInsights'
-import PeriodPicker from '../components/dashboard/PeriodPicker'
 import ApiCosts from '../components/dashboard/ApiCosts'
 import DataSources from '../components/dashboard/DataSources'
 import PostCover from '../components/posts/PostCover'
 import BrandLogo from '../components/ui/BrandLogo'
 import { Card } from '../components/ui/Card'
+import { toneVar } from '../components/ui/tones'
+import Dropdown from '../components/ui/Dropdown'
 import { companyById, groupCompanies } from '../config/companies'
 import { channelById } from '../config/platforms'
 import { apiInfo, xMonthlyCost } from '../config/socialApis'
 import { useApprovalQueue } from '../hooks/useApprovals'
 import { useAllPosts } from '../hooks/useCompanyPosts'
-import { fmt, isWaiting, pctText, slugFor } from '../services/postInsights'
-import { periodFor, periodOptions } from '../services/periods'
-import { change, dataThrough, socialOverview } from '../services/socialAnalytics'
+import { fmt, isWaiting, pctText, postStatuses, slugFor } from '../services/postInsights'
+import { change, socialOverview } from '../services/socialAnalytics'
 import { useCompanyStore } from '../store/companyStore'
 import { dayLabel, fromISODate, todayISO } from '../utils/date'
-import usePageState from '../hooks/usePageState'
 
-const PERIOD_KEY = 'gbed-dashboard-period'
-const groupIds = groupCompanies.map((c) => c.id)
-// Older versions saved a company/group choice and a 7/28/90-day choice here
-localStorage.removeItem('gbed-dashboard-scope')
-localStorage.removeItem('gbed-dashboard-days')
-
-// The week, month or year picked last time; this month if none, or if it has no data any more
-function savedPeriod() {
-  try {
-    const { kind, key } = JSON.parse(localStorage.getItem(PERIOD_KEY))
-    if (periodOptions(kind).some((o) => o.value === key)) return { kind, key }
-    // Weeks end on another day every morning: keep "Week", on the newest one
-    if (kind === 'week') return { kind, key: periodOptions('week')[0].value }
-  } catch { /* nothing saved yet */ }
-  return { kind: 'month', key: periodOptions('month')[0].value }
-}
+const SCOPE_KEY = 'gbed-dashboard-scope'
+const DAYS_KEY = 'gbed-dashboard-days'
+const periods = [{ value: 7, label: '7 days' }, { value: 28, label: '28 days' }, { value: 90, label: '90 days' }]
 const trendMetrics = [
   { value: 'views', label: 'Views', tone: 'brand', note: 'Times our posts were seen' },
   { value: 'engagements', label: 'Engagements', tone: 'good', note: 'Likes, comments, shares and saves' },
@@ -46,8 +31,7 @@ const trendMetrics = [
 ]
 // Whole-number percentages that add up to exactly 100 (largest remainder)
 function shares(values) {
-  const total = values.reduce((a, b) => a + b, 0)
-  if (!total) return values.map(() => 0) // nothing to split (no data yet)
+  const total = values.reduce((a, b) => a + b, 0) || 1
   const raw = values.map((v) => (v / total) * 100)
   const out = raw.map(Math.floor)
   const order = raw.map((r, i) => [r - out[i], i]).sort((a, b) => b[0] - a[0])
@@ -60,92 +44,82 @@ const longDate = (iso) => fromISODate(iso).toLocaleDateString('en-IN', { day: 'n
 
 function CompanyBadge({ id, className }) {
   const c = companyById[id]
-  return <span className={clsx('flex h-6 min-w-9 shrink-0 items-center justify-center rounded-md bg-hover px-1.5 font-mono text-[9px] font-bold', className)}>{c?.short}</span>
+  return <span className={clsx('flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-hover font-mono text-[9px] font-bold', className)}>{c?.short}</span>
 }
 
-// Publishing, for the whole group: what went out, what's coming, and the few
-// things someone should act on (our own data, not the platforms' APIs).
-function Publishing({ posts, published, publishedPrev, periodLabel, openCompanyPosts }) {
-  const today = todayISO()
-  const queue = useApprovalQueue()
-  const scheduled = posts.filter((p) => p.status === 'Scheduled' && p.date >= today)
-  const upcomingDrafts = posts.filter((p) => p.status === 'Draft' && p.date >= today)
-  const waiting = upcomingDrafts.filter(isWaiting)
-  const notSent = upcomingDrafts.filter((p) => !isWaiting(p))
-  const next = [...scheduled].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
-  const notSentBy = Object.entries(notSent.reduce((m, p) => ({ ...m, [p.company]: (m[p.company] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
+// "Needs attention": the few things someone should act on today (our own data, not the APIs)
+function Attention({ posts, companyIds, isGroup, openCompanyPosts }) {
+  const queue = useApprovalQueue().filter((p) => companyIds.includes(p.company))
+  // Drafts planned from today on that nobody has sent for approval yet
+  const drafts = posts.filter((p) => p.status === 'Draft' && !isWaiting(p) && p.date >= todayISO())
+  const next = posts
+    .filter((p) => p.status === 'Scheduled' && p.date >= todayISO())
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0]
+  const draftsBy = Object.entries(drafts.reduce((m, p) => ({ ...m, [p.company]: (m[p.company] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1])
 
-  const stat = 'rounded-xl border border-line bg-page/50 px-4 py-3'
-  const row = 'flex items-center gap-3 px-1 py-3'
+  const box = 'flex items-center gap-3 rounded-2xl border border-line bg-card p-4 text-left transition hover:border-brand'
   return (
-    <Card className="flex flex-col">
-      <SectionTitle
-        title="Publishing"
-        sub="All companies · what went out, what’s next, what needs you"
-        action={<Link to="/posts" className="flex items-center gap-1 text-xs font-bold text-brand hover:underline">Content calendar <ArrowRight size={13} /></Link>}
-      />
+    <div className="grid gap-3 md:grid-cols-3">
+      <Link to="/approvals" className={box}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warn/12 text-warn"><ClipboardCheck size={19} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold">{queue.length ? `${queue.length} post${queue.length === 1 ? '' : 's'} waiting for your approval` : 'No posts waiting for you'}</span>
+          <span className="block text-xs text-muted">{queue.length ? 'Approve or ask for changes' : 'New requests show up here'}</span>
+        </span>
+        <ArrowRight size={16} className="text-muted" />
+      </Link>
 
-      <div className="grid grid-cols-3 gap-3">
-        <div className={stat}>
-          <p className="text-xs font-semibold text-muted">Published</p>
-          <p className="mt-1 text-2xl font-extrabold">{published}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted">{periodLabel} <Change value={change(published, publishedPrev)} /></p>
-        </div>
-        <div className={stat}>
-          <p className="text-xs font-semibold text-muted">Scheduled</p>
-          <p className="mt-1 text-2xl font-extrabold text-info">{scheduled.length}</p>
-          <p className="mt-1 text-[11px] text-muted">approved, going out</p>
-        </div>
-        <div className={stat}>
-          <p className="text-xs font-semibold text-muted">In draft</p>
-          <p className="mt-1 text-2xl font-extrabold text-warn">{upcomingDrafts.length}</p>
-          <p className="mt-1 text-[11px] text-muted">{waiting.length} sent for approval</p>
-        </div>
+      <div className={clsx(box, 'hover:border-line')}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand"><FilePen size={19} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold">{drafts.length ? `${drafts.length} draft${drafts.length === 1 ? '' : 's'} not sent for approval` : 'Every draft is sent for approval'}</span>
+          {drafts.length > 0 ? (
+            <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs">
+              {isGroup
+                ? draftsBy.slice(0, 3).map(([c, n]) => (
+                    <button key={c} type="button" onClick={() => openCompanyPosts(c, 'draft')} className="font-semibold text-brand hover:underline">
+                      {companyById[c].name.split(' ').slice(0, 2).join(' ')} · {n}
+                    </button>
+                  ))
+                : <button type="button" onClick={() => openCompanyPosts(companyIds[0], 'draft')} className="font-semibold text-brand hover:underline">Finish and send them</button>}
+            </span>
+          ) : <span className="block text-xs text-muted">Nothing left to write</span>}
+        </span>
       </div>
 
-      <p className="mb-1 mt-5 font-mono text-[10px] uppercase tracking-wider text-muted">Needs attention</p>
-      <ul className="divide-y divide-line">
-        <li>
-          <Link to="/approvals" className={clsx(row, 'group')}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-warn/12 text-warn"><ClipboardCheck size={17} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-bold">{queue.length ? `${queue.length} post${queue.length === 1 ? '' : 's'} waiting for your approval` : 'No posts waiting for you'}</span>
-              <span className="block text-xs text-muted">{queue.length ? 'Approve or ask for changes' : 'New requests show up here'}</span>
-            </span>
-            <ArrowRight size={15} className="text-muted transition group-hover:text-brand" />
-          </Link>
-        </li>
-        <li className={row}>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand"><FilePen size={17} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold">{notSent.length ? `${notSent.length} draft${notSent.length === 1 ? '' : 's'} not sent for approval` : 'Every draft is sent for approval'}</span>
-            {notSent.length > 0 ? (
-              <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
-                {notSentBy.slice(0, 3).map(([c, n]) => (
-                  <button key={c} type="button" onClick={() => openCompanyPosts(c, 'draft')} className="font-semibold text-brand hover:underline">{companyById[c].brand} · {n}</button>
-                ))}
-                {notSentBy.length > 3 && <span className="text-muted">+{notSentBy.length - 3} more</span>}
-              </span>
-            ) : <span className="block text-xs text-muted">Nothing left to write</span>}
-          </span>
-        </li>
-        <li>
-          <button type="button" disabled={!next} onClick={() => next && openCompanyPosts(next.company, 'scheduled', next.id)} className={clsx(row, 'group w-full text-left')}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info/12 text-info"><CalendarClock size={17} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold">{next ? next.title : 'Nothing scheduled'}</span>
-              <span className="block text-xs text-muted">{next ? `Next post · ${dayLabel(next.date)} at ${next.time} · ${companyById[next.company].name}` : 'Plan posts in the Planner'}</span>
-            </span>
-            {next && <ArrowRight size={15} className="text-muted transition group-hover:text-brand" />}
-          </button>
-        </li>
-      </ul>
-    </Card>
+      <button type="button" disabled={!next} onClick={() => next && openCompanyPosts(next.company, 'scheduled', next.id)} className={clsx(box, 'disabled:hover:border-line')}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-info/12 text-info"><CalendarClock size={19} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-bold">{next ? next.title : 'Nothing scheduled'}</span>
+          <span className="block text-xs text-muted">{next ? `Next post · ${dayLabel(next.date)} at ${next.time}${isGroup ? ` · ${companyById[next.company].name}` : ''}` : 'Plan posts in the Planner'}</span>
+        </span>
+        {next && <ArrowRight size={16} className="text-muted" />}
+      </button>
+    </div>
+  )
+}
+
+// Shortcuts to the Posts pages (they show one company at a time)
+function PostsRow({ posts, company }) {
+  const count = (s) => posts.filter((p) => p.company === company && p.status === s.status).length
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-card px-4 py-3">
+      <span className="mr-1 flex items-center gap-2 text-sm font-bold"><FileText size={16} className="text-brand" /> Posts</span>
+      <span className="mr-auto text-xs text-muted">{companyById[company].name}</span>
+      {postStatuses.map((s) => (
+        <Link key={s.slug} to={`/posts/${s.slug}`} className="flex items-center gap-2 rounded-ui border border-line px-3 py-1.5 text-sm font-semibold transition hover:border-brand">
+          <span className="h-2 w-2 rounded-full" style={{ background: toneVar[s.tone] }} />
+          {s.status}
+          <span className="text-xs font-bold text-muted">{count(s)}</span>
+        </Link>
+      ))}
+      <Link to="/planner" className="flex items-center gap-1 px-2 text-xs font-bold text-brand hover:underline">Planner <ArrowRight size={13} /></Link>
+    </div>
   )
 }
 
 // One row per platform
-function PlatformTable({ rows, periodLabel }) {
+function PlatformTable({ rows, days }) {
   const th = 'px-3 py-2.5 text-right font-normal'
   return (
     <div className="overflow-x-auto">
@@ -194,13 +168,13 @@ function PlatformTable({ rows, periodLabel }) {
         </tbody>
       </table>
       <p className="mt-3 text-[11px] text-muted">
-        LinkedIn calls views “impressions”. “—” means that platform’s API doesn’t give the number. “Posts” counts a post once on every platform it went to. Totals for {periodLabel}.
+        LinkedIn calls views “impressions”. “—” means that platform’s API doesn’t give the number. “Posts” counts a post once on every platform it went to. Totals for the last {days} days.
       </p>
     </div>
   )
 }
 
-// One row per company; a click opens that company's published posts
+// One row per company (whole-group view only)
 function CompanyTable({ rows, onOpen }) {
   const max = Math.max(...rows.map((r) => r.views), 1)
   return (
@@ -248,13 +222,10 @@ function CompanyTable({ rows, onOpen }) {
 }
 
 // Best posts in the period, with the real per-post numbers
-// Rows are one fixed height, and the list keeps room for `rows` posts, so it is
-// the same size whichever period is picked
-const POST_ROW = 73 // px: 48px cover + padding + divider
-function TopPosts({ posts, onOpen, rows = 5 }) {
-  if (!posts.length) return <p className="flex items-center justify-center text-sm text-muted" style={{ minHeight: rows * POST_ROW }}>No posts published in this period.</p>
+function TopPosts({ posts, isGroup, onOpen }) {
+  if (!posts.length) return <p className="py-8 text-center text-sm text-muted">No posts published in this period.</p>
   return (
-    <ol className="divide-y divide-line" style={{ minHeight: rows * POST_ROW }}>
+    <ol className="divide-y divide-line">
       {posts.map((p, i) => (
         <li key={p.id}>
           <button type="button" onClick={() => onOpen(p)} className="flex w-full items-center gap-4 py-3 text-left transition hover:bg-hover/40">
@@ -262,20 +233,20 @@ function TopPosts({ posts, onOpen, rows = 5 }) {
             <span className="w-16 shrink-0 overflow-hidden rounded-lg"><PostCover post={p} className="aspect-[4/3] [&_p]:hidden" /></span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{p.title}</span>
-              <span className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
+              <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                 {p.channels.map((c) => <BrandLogo key={c} id={c} size={13} />)}
-                <span className="truncate" title={companyById[p.company].name}>{dayLabel(p.date)} · {companyById[p.company].brand}</span>
+                <span>{dayLabel(p.date)}{isGroup && ` · ${companyById[p.company].name}`}</span>
               </span>
             </span>
-            <span className="hidden w-16 shrink-0 text-right tabular-nums sm:block">
+            <span className="hidden text-right sm:block">
               <span className="block text-sm font-semibold">{fmt(p.eng.views)}</span>
               <span className="text-[11px] text-muted">views</span>
             </span>
-            <span className="w-20 shrink-0 text-right tabular-nums">
+            <span className="text-right">
               <span className="block text-sm font-semibold">{fmt(p.eng.interactions)}</span>
               <span className="text-[11px] text-muted">engagements</span>
             </span>
-            <span className="w-14 shrink-0 text-right tabular-nums">
+            <span className="w-14 text-right">
               <span className="block text-sm font-bold text-good">{pctText(p.eng.rate)}</span>
               <span className="text-[11px] text-muted">rate</span>
             </span>
@@ -286,41 +257,42 @@ function TopPosts({ posts, onOpen, rows = 5 }) {
   )
 }
 
-// Social media dashboard for the whole Patel group (every company together).
+// Social media dashboard for the whole Patel group or one company.
 // Shows only numbers the platforms' official APIs give (see config/socialApis.js).
 export default function SocialDashboard() {
   const allPosts = useAllPosts()
-  const setCompany = useCompanyStore((s) => s.setCompany)
+  const { company, setCompany } = useCompanyStore()
   const navigate = useNavigate()
-  const [picked, setPicked] = useState(savedPeriod)
-  const [metric, setMetric] = usePageState('dashboard.metric', 'views', (v) => typeof v === 'string')
+  const [scope, setScopeState] = useState(() => localStorage.getItem(SCOPE_KEY) || 'all')
+  const [days, setDaysState] = useState(() => Number(localStorage.getItem(DAYS_KEY)) || 28)
+  const [metric, setMetric] = useState('views')
   const [sources, setSources] = useState(false)
-  const [insight, setInsight] = useState(null) // which card's insights are open
 
-  const setPeriod = (kind, key) => { localStorage.setItem(PERIOD_KEY, JSON.stringify({ kind, key })); setPicked({ kind, key }) }
-  const period = useMemo(() => periodFor(picked.kind, picked.key), [picked])
-  const data = useMemo(() => socialOverview({ companyIds: groupIds, posts: allPosts, period }), [allPosts, period])
-  // API cost is a monthly estimate from the last 30 days, the same whatever period is picked
-  const recent = useMemo(() => socialOverview({ companyIds: groupIds, posts: allPosts, days: 30 }), [allPosts])
+  const setScope = (v) => { localStorage.setItem(SCOPE_KEY, v); setScopeState(v) }
+  const setDays = (v) => { localStorage.setItem(DAYS_KEY, String(v)); setDaysState(v) }
+  const isGroup = scope === 'all'
+  const companyIds = useMemo(() => (isGroup ? groupCompanies.map((c) => c.id) : [company]), [isGroup, company])
+  const data = useMemo(() => socialOverview({ companyIds, posts: allPosts, days }), [companyIds, allPosts, days])
+  const scopedPosts = useMemo(() => allPosts.filter((p) => companyIds.includes(p.company)), [allPosts, companyIds])
 
+  const pickScope = (v) => {
+    if (v === 'all') return setScope('all')
+    setCompany(v)
+    setScope('company')
+  }
+  const openCompany = (id) => { setCompany(id); setScope('company'); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const openCompanyPosts = (id, slug, postId) => { setCompany(id); navigate(`/posts/${slug}${postId ? `/${postId}` : ''}`) }
   const openPost = (p) => openCompanyPosts(p.company, slugFor(p.status), p.id)
 
   const t = data.totals
-  const xRow = recent.byChannel.find((r) => r.id === 'x')
-  const xCost = xRow ? xMonthlyCost({ accounts: xRow.accounts, posts: xRow.published }).total : 0
-  const vs = `vs ${period.prevLabel}`
-  const freeApis = Object.values(apiInfo).filter((a) => !a.cost.paid.length).length
-  const per = period.step === 'month' ? 'each month' : 'each day'
-  // Small charts on the four cards, from the same trend as the big chart
-  const startFollowers = t.followers - t.net // followers at the start of the period
-  const cards = {
-    followers: data.trend.map((_, i) => startFollowers + data.trend.slice(0, i + 1).reduce((s, d) => s + d.followers, 0)),
-    views: data.trend.map((d) => d.views),
-    engagements: data.trend.map((d) => d.engagements),
-    rate: data.trend.map((d) => (d.views ? d.engagements / d.views : 0)),
-  }
+  const xRow = data.byChannel.find((r) => r.id === 'x')
+  const xCost = xRow ? xMonthlyCost({ accounts: xRow.accounts, posts: Math.round((xRow.published * 30) / days) }).total : 0
+  const vs = `vs previous ${days} days`
   const metricDef = trendMetrics.find((m) => m.value === metric)
+  const scopeOptions = [
+    { value: 'all', label: 'All Patel companies', icon: <CompanyBadge id="pil" className="bg-brand/15 text-brand" /> },
+    ...groupCompanies.map((c) => ({ value: c.id, label: c.name, icon: <CompanyBadge id={c.id} /> })),
+  ]
 
   return (
     <div className="space-y-5 p-4 md:p-6">
@@ -328,54 +300,61 @@ export default function SocialDashboard() {
         <ArrowLeft size={14} /> Master Home
       </Link>
 
-      {/* Title, the period everything below follows, and where the numbers come from */}
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+      {/* Title and the two controls everything below follows */}
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[1.75rem] font-extrabold tracking-tight">Dashboard</h1>
+          <h1 className="text-[1.75rem] tracking-tight">Social media <span className="font-extrabold">dashboard</span></h1>
           <p className="mt-1 text-sm text-muted">
-            Patel group · {data.byCompany.length} companies · {data.accountCount} accounts ·
-            {' '}data up to {longDate(dataThrough())}
+            {isGroup ? `Patel group · ${data.byCompany.length} companies` : companyById[company].name} · {data.accountCount} accounts ·
+            {' '}data up to {longDate(data.range.end)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => document.getElementById('api-costs')?.scrollIntoView({ behavior: 'smooth' })}
-            title="Free limits and pay-per-use prices of each platform's API"
-            className="flex items-center gap-2 rounded-ui border border-line bg-card px-3 py-2 text-xs font-semibold text-muted transition hover:border-brand hover:text-text"
-          >
-            <span className="flex items-center gap-1">{Object.keys(apiInfo).map((id) => <BrandLogo key={id} id={id} size={13} />)}</span>
-            API cost <b className="text-text">{freeApis} free · X ≈ ${xCost.toFixed(2)}/mo</b>
-          </button>
-          <button type="button" onClick={() => setSources(true)} className="flex items-center gap-1.5 rounded-ui border border-line bg-card px-3 py-2 text-xs font-semibold text-muted transition hover:border-brand hover:text-text">
-            <Info size={14} /> Data sources
-          </button>
-          <PeriodPicker kind={picked.kind} value={picked.key} onChange={setPeriod} />
+          <Dropdown label="Showing" value={isGroup ? 'all' : company} options={scopeOptions} onChange={pickScope} className="w-64" menuWidth="w-72" />
+          <Segmented label="Period" options={periods} value={days} onChange={setDays} />
         </div>
       </header>
 
+      {/* What the APIs cost, at a glance */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-ui border border-info/30 bg-info/10 px-3 py-2 text-xs text-info">
+        <b>API costs:</b>
+        {Object.entries(apiInfo).map(([id, a]) => (
+          <span key={id} className="flex items-center gap-1">
+            <BrandLogo id={id} size={12} /> {channelById[id].name}
+            <b className={a.cost.paid.length ? 'text-warn' : 'text-good'}>{a.cost.paid.length ? `≈ $${xCost.toFixed(2)}/mo` : 'Free'}</b>
+          </span>
+        ))}
+        <span className="ml-auto flex gap-3">
+          <button type="button" onClick={() => document.getElementById('api-costs')?.scrollIntoView({ behavior: 'smooth' })} className="font-bold underline-offset-2 hover:underline">
+            Free limits and prices ↓
+          </button>
+          <button type="button" onClick={() => setSources(true)} className="font-bold underline-offset-2 hover:underline">Where these numbers come from →</button>
+        </span>
+      </div>
+
+      <PostsRow posts={allPosts} company={company} />
+
+      <Attention posts={scopedPosts} companyIds={companyIds} isGroup={isGroup} openCompanyPosts={openCompanyPosts} />
+
       {/* The four numbers that matter */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4">
-        <KpiTile icon={Users} label="Followers" tone="brand" filled value={fmt(t.followers)} change={change(t.followers, t.prev.followers)}
-          compare={`Change ${vs}`} note={`+${full(t.net)} new in ${period.kind === 'week' ? 'these 7 days' : period.label.replace(' so far', '')}.`} caption={`total followers, ${period.label}`} onOpen={() => setInsight('followers')} trend={cards.followers}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiTile icon={Users} label="Followers" value={fmt(t.followers)} change={change(t.followers, t.prev.followers)}
+          compare={`+${full(t.net)} new in ${days} days`}
           help="People following our accounts. Someone who follows us on two platforms counts twice." />
-        <KpiTile icon={Eye} label="Views" tone="warn" value={fmt(t.views)} change={change(t.views, t.prev.views)}
-          compare={`Change ${vs}`} note="Times our posts were seen." caption={`views ${per}, ${period.label}`} onOpen={() => setInsight('views')} trend={cards.views}
+        <KpiTile icon={Eye} label="Views" value={fmt(t.views)} change={change(t.views, t.prev.views)} compare={vs}
           help="Times our posts were seen, old posts included. Repeat views count." />
-        <KpiTile icon={Heart} label="Engagements" tone="info" value={fmt(t.engagements)} change={change(t.engagements, t.prev.engagements)}
-          compare={`Change ${vs}`} note="Likes, comments, shares, saves." caption={`engagements ${per}, ${period.label}`} onOpen={() => setInsight('engagements')} trend={cards.engagements}
+        <KpiTile icon={Heart} label="Engagements" value={fmt(t.engagements)} change={change(t.engagements, t.prev.engagements)} compare={vs}
           help="Likes, comments, shares and saves people gave our posts." />
-        <KpiTile icon={Percent} label="Engagement rate" tone="good" value={pctText(t.rate)} change={t.rate - t.prev.rate} points
-          compare={`Change ${vs}, in percentage points`} note="Engagements per 100 views." caption={`rate ${per}, ${period.label}`} onOpen={() => setInsight('rate')} trend={cards.rate}
+        <KpiTile icon={Percent} label="Engagement rate" value={pctText(t.rate)} change={t.rate - t.prev.rate} points compare={vs}
           help="Engagements for every 100 views. Shows how interesting posts are, whatever the audience size." />
       </div>
 
       {/* Trend + where followers are */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card>
           <SectionTitle
             title={`${metricDef.label} over time`}
-            sub={`${metricDef.note} · ${period.step === 'month' ? 'per month' : 'per day'} · ${period.label}`}
+            sub={`${metricDef.note} · ${days > 28 ? 'per week' : 'per day'}`}
             action={<Segmented label="Chart shows" options={trendMetrics} value={metric} onChange={setMetric} />}
           />
           <TrendChart data={data.trend} series={[{ key: metric, label: metricDef.label, tone: metricDef.tone }]} height={240} />
@@ -399,34 +378,35 @@ export default function SocialDashboard() {
               ))
             })()}
           </ul>
-        </Card>
-      </div>
-
-      {/* Publishing and the best posts, side by side */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Publishing posts={allPosts} published={t.published} publishedPrev={t.publishedPrev} periodLabel={period.label} openCompanyPosts={openCompanyPosts} />
-        <Card>
-          <SectionTitle title="Best posts" sub={`Published in ${period.label}, most engagements first`} />
-          <TopPosts posts={data.topPosts} onOpen={openPost} />
+          <p className="mt-5 border-t border-line pt-3 text-xs text-muted">
+            {t.published} posts published in the last {days} days <Change value={change(t.published, t.publishedPrev)} />
+          </p>
         </Card>
       </div>
 
       <Card>
-        <SectionTitle title="How each platform is doing" sub={`${period.label}, all companies together`} />
-        <PlatformTable rows={data.byChannel} periodLabel={period.label} />
+        <SectionTitle title="How each platform is doing" sub={`Last ${days} days${isGroup ? ', all companies together' : ''}`} />
+        <PlatformTable rows={data.byChannel} days={days} />
       </Card>
 
+      {isGroup && (
+        <Card>
+          <SectionTitle title="Companies" sub="Click a company to see only its numbers" />
+          <CompanyTable rows={data.byCompany} onOpen={openCompany} />
+        </Card>
+      )}
+
       <Card>
-        <SectionTitle title="Companies" sub="Click a company to see its published posts" />
-        <CompanyTable rows={data.byCompany} onOpen={(id) => openCompanyPosts(id, 'published')} />
+        <SectionTitle title="Best posts" sub={`Published in the last ${days} days, most engagements first`} />
+        <TopPosts posts={data.topPosts} isGroup={isGroup} onOpen={openPost} />
       </Card>
 
       <Card id="api-costs" className="scroll-mt-6">
         <SectionTitle
           title="What the APIs cost"
-          sub={`Free usage, pay-per-use prices, and our own monthly cost for all Patel companies`}
+          sub={`Free usage, pay-per-use prices, and our own monthly cost for ${isGroup ? 'all Patel companies' : companyById[company].name}`}
         />
-        <ApiCosts rows={recent.byChannel} days={30} />
+        <ApiCosts rows={data.byChannel} days={days} />
       </Card>
 
       <p className="flex flex-wrap items-center gap-x-1.5 pb-2 text-xs text-muted">
@@ -435,19 +415,6 @@ export default function SocialDashboard() {
       </p>
 
       {sources && <DataSources onClose={() => setSources(false)} />}
-
-      {insight && (
-        <KpiInsights
-          metric={insight}
-          onMetric={setInsight}
-          data={data}
-          period={period}
-          picker={<PeriodPicker kind={picked.kind} value={picked.key} onChange={setPeriod} />}
-          onClose={() => setInsight(null)}
-          onOpenCompany={(id) => { setInsight(null); openCompanyPosts(id, 'published') }}
-          postsSlot={insight === 'followers' ? null : <TopPosts rows={3} posts={data.topPosts.slice(0, 3)} onOpen={(p) => { setInsight(null); openPost(p) }} />}
-        />
-      )}
     </div>
   )
 }

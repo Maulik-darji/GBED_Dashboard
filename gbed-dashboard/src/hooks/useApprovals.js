@@ -2,9 +2,8 @@ import { useMemo } from 'react'
 import { companyById } from '../config/companies'
 import { notifications as samples } from '../data/notifications'
 import { authorFor, isWaiting, slugFor, waitedDays } from '../services/postInsights'
-import { approverOf, useApprovalStore } from '../store/approvalStore'
+import { useApprovalStore } from '../store/approvalStore'
 import { useAuthStore } from '../store/authStore'
-import { useDirectoryStore } from '../store/directoryStore'
 import { addDays, timeAgo, todayISO } from '../utils/date'
 import { useAllPosts } from './useCompanyPosts'
 
@@ -19,14 +18,13 @@ export function useCanApprove() {
 export function useApprovalQueue() {
   const user = useAuthStore((s) => s.user)
   const approvers = useApprovalStore((s) => s.approvers)
-  const people = useDirectoryStore((s) => s.people)
   const all = useAllPosts()
   return useMemo(
     () => all
-      .filter((p) => isWaiting(p) && approverOf(approvers, p.company, people) === user?.email)
+      .filter((p) => isWaiting(p) && approvers[p.company] === user?.email)
       .map((p) => ({ ...p, author: authorFor(p), waited: waitedDays(p) }))
       .sort((a, b) => b.waited - a.waited || a.date.localeCompare(b.date)),
-    [all, approvers, people, user],
+    [all, approvers, user],
   )
 }
 
@@ -45,7 +43,7 @@ export function useNotifications() {
     const requests = queue.map((p) => {
       const at = p.decision?.at || ago(p.waited)
       return {
-        id: `review-${p.id}-${p.decision?.at || 'sample'}`, kind: 'request', at, company: p.company, to: postLink(p),
+        id: `review-${p.id}-${at}`, kind: 'request', at, company: p.company, to: postLink(p),
         title: p.decision?.resubmitted
           ? `${p.author.name} made the changes and resent “${p.title}”${p.decision.note ? `: ${p.decision.note}` : ''}`
           : `${p.author.name} sent “${p.title}” for your approval`,

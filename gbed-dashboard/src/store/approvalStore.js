@@ -1,7 +1,5 @@
 import { create } from 'zustand'
 import { groupCompanies } from '../config/companies'
-import { toISODate } from '../utils/date'
-import { people } from './directoryStore'
 
 // Post approvals:
 // - approvers: who approves each group company's posts
@@ -22,12 +20,6 @@ function load() {
   } catch {
     return defaults()
   }
-}
-
-/** Who approves a company's posts: the person picked in Settings, or an admin when that person can't sign in (any more). */
-export function approverOf(approvers, company, list) {
-  const saved = approvers[company || 'pil'] || DEFAULT_APPROVER
-  return list.some((u) => u.email === saved) ? saved : list.find((u) => u.role === 'admin')?.email || saved
 }
 
 const now = () => new Date().toISOString()
@@ -54,7 +46,7 @@ export const useApprovalStore = create((set, get) => {
   return {
     ...load(),
 
-    approverFor: (company) => approverOf(get().approvers, company, people()),
+    approverFor: (company) => get().approvers[company || 'pil'] || DEFAULT_APPROVER,
     setApprover: (company, email) => save({ approvers: { ...get().approvers, [company]: email } }),
 
     approve: (post, by, author, text = '') => save({
@@ -90,25 +82,11 @@ export const useApprovalStore = create((set, get) => {
       events: to ? notify(post, to, 'feedback', `${by.name} moved “${post.title}” to ${when.date} at ${when.time}`) : get().events,
     }),
 
-    // Sent with "Post now": it is live. `live`: { text, channels: [{ id, url }], failed }
-    posted: (post, by, live) => {
-      const at = new Date()
-      const two = (n) => String(n).padStart(2, '0')
-      save({
-        changes: { ...get().changes, [post.id]: { ...get().changes[post.id], status: 'Published', live } },
-        schedules: { ...get().schedules, [post.id]: { date: toISODate(at), time: `${two(at.getHours())}:${two(at.getMinutes())}` } },
-        threads: note(post, by, 'posted', ''),
-      })
-    },
-
     markRead: (ids) => save({ read: [...new Set([...get().read, ...ids])] }),
     // Undo everything done in the demo (posts go back to their sample status)
     resetDemo: () => save({ changes: {}, threads: {}, schedules: {}, events: [], read: [] }),
   }
 })
-
-// Another tab changed it: use its version, so saving here doesn't undo it
-globalThis.window?.addEventListener('storage', (e) => e.key === KEY && useApprovalStore.setState(load()))
 
 // Apply decisions and new times taken here on top of the sample posts
 export function applyChanges(posts, changes, schedules = {}) {
@@ -119,6 +97,6 @@ export function applyChanges(posts, changes, schedules = {}) {
     // Saves from before were "In review": that is now a draft sent for approval
     const old = c?.status === 'In review'
     const decided = c && { status: old ? 'Draft' : c.status, approval: old ? 'waiting' : c.approval || null, decision: c }
-    return { ...p, ...s, ...decided, ...(c?.author && { author: c.author }), ...(c?.live && { channels: c.live.channels.map((x) => x.id) }) }
+    return { ...p, ...s, ...decided, ...(c?.author && { author: c.author }) }
   })
 }

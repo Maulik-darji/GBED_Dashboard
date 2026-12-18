@@ -1,4 +1,3 @@
-import { demoOnly } from '../config/demo'
 import { hdLogos } from './competitorLogos'
 // Top 10 competitors the AI Researcher watches, and their real public posts.
 // The list can be changed on the Researcher page ("Choose competitors").
@@ -110,10 +109,7 @@ const median = (list) => {
 const usual = {}
 for (const [c] of rows) usual[c] ||= median(rows.filter((r) => r[0] === c).map((r) => r[3]))
 
-// A saved snapshot, so it shows only with demo data on (Settings → Demo data)
-// Only each company's first video, to keep the demo short
-const firstPerCompany = rows.filter((r, i) => rows.findIndex((x) => x[0] === r[0]) === i)
-export const competitorPosts = demoOnly(firstPerCompany).map(([competitor, videoId, title, views, when, length], i) => {
+export const competitorPosts = rows.map(([competitor, videoId, title, views, when, length], i) => {
   const ratio = usual[competitor] ? views / usual[competitor] : 1
   const relevance = ratio >= 2 ? 'High' : ratio >= 0.7 ? 'Medium' : 'Low'
   const compare = ratio >= 2 ? `About ${Math.round(ratio)}× their usual views.` : ratio >= 0.7 ? 'In line with their usual views.' : 'Below their usual views.'

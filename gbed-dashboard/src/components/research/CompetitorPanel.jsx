@@ -193,9 +193,7 @@ export function CompetitorProfile({ c, rank, posts }) {
 }
 
 // Choose which companies to watch: search the top-50 list or add any name.
-export function EditCompetitorsDialog({ onClose: closeBox, companyName }) {
-  // A name still being typed is saved when its box loses focus, so do that first
-  const onClose = () => { document.activeElement?.blur(); closeBox() }
+export function EditCompetitorsDialog({ onClose, companyName }) {
   const list = useCompetitors()
   const { add, rename, remove, reset } = useCompetitorStore()
   const [query, setQuery] = useState('')
@@ -226,13 +224,8 @@ export function EditCompetitorsDialog({ onClose: closeBox, companyName }) {
                 <span className="w-6 font-mono text-xs text-muted">#{i + 1}</span>
                 <Avatar c={c} />
                 <input
-                  key={c.name} // shows the new name after Reset
                   defaultValue={c.name}
-                  onBlur={(e) => {
-                    const name = e.target.value.trim()
-                    // Empty, or the name of another one: put the old name back
-                    if (name !== c.name && (!name || !rename(c.id, name))) e.target.value = c.name
-                  }}
+                  onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== c.name && rename(c.id, e.target.value.trim())}
                   aria-label={`Name of competitor ${i + 1}`}
                   className="min-w-0 flex-1 rounded-ui border border-line bg-page px-3 py-1.5 text-sm outline-none focus:border-brand"
                 />

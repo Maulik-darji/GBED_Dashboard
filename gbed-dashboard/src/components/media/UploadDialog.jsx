@@ -14,7 +14,6 @@ const fields = [
 // `suggestions` = answers used before, offered as you type.
 export default function UploadDialog({ files, suggestions, onCancel, onSubmit }) {
   const [details, setDetails] = useState({ project: '', area: '', work: '', topic: '' })
-  const [error, setError] = useState('')
   const images = files.filter((f) => f.type.startsWith('image/')).length
   const videos = files.length - images
   const total = files.reduce((n, f) => n + f.size, 0)
@@ -23,9 +22,7 @@ export default function UploadDialog({ files, suggestions, onCancel, onSubmit })
 
   const submit = (e) => {
     e.preventDefault()
-    const clean = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v.trim()]))
-    if (fields.some((f) => f.required && !clean[f.key])) return setError('Fill in the project and the topic.')
-    onSubmit(clean)
+    onSubmit(Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v.trim()])))
   }
 
   return (
@@ -74,7 +71,6 @@ export default function UploadDialog({ files, suggestions, onCancel, onSubmit })
           These answers apply to all {files.length} file{files.length > 1 ? 's' : ''}. Each project becomes its own folder, and AI sorts every file into a category.
         </p>
 
-        {error && <p role="alert" className="rounded-ui bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
         <div className="flex justify-end gap-2 border-t border-line pt-4">
           <button type="button" onClick={onCancel} className="rounded-ui border border-line px-4 py-2.5 text-sm font-bold hover:bg-hover">
             Cancel

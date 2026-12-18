@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { CheckCircle2, CircleDashed, Database, Gauge, KeyRound, Loader2, PlugZap, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
+import { CheckCircle2, CircleDashed, Database, Gauge, KeyRound, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../services/api'
 import BrandLogo from '../ui/BrandLogo'
@@ -15,31 +15,8 @@ const items = [
   { id: 'meta', name: 'Facebook + Instagram', sub: 'Meta Graph API', brand: 'facebook' },
   { id: 'youtube', name: 'YouTube', sub: 'Data + Analytics API', brand: 'youtube' },
   { id: 'x', name: 'X', sub: 'X API v2 (pay per use)', brand: 'x' },
-  { id: 'ai', name: 'AI writing', sub: 'Groq, or Claude as a backup', icon: Sparkles, note: 'Writes drafts in AI Poster and post ideas in Plan with AI.' },
-  { id: 'plugin', name: 'Claude plugin', sub: 'Claude or ChatGPT adds posts', icon: PlugZap, note: 'Posts it adds wait in AI Poster → To review. It can never publish. Remove the key to switch it off.' },
   { id: 'rateLimitStore', name: 'Shared rate limiting', sub: 'Upstash Redis', icon: Gauge, note: 'Shares sign-in attempt limits across all server instances. Recommended for production.' },
 ]
-
-const rupees = (n) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
-
-// What AI has cost so far, next to the limits the server stops at
-function AiSpending({ usage }) {
-  if (!usage) return <p className="mt-3 text-xs text-danger">The AI spending could not be read. AI stays paused until it can.</p>
-  const rows = [['Today', usage.dayInr, usage.dayLimitInr], ['This month', usage.monthInr, usage.monthLimitInr]]
-  return (
-    <div className="mt-3 space-y-2 rounded-lg border border-line bg-page p-3">
-      {rows.map(([label, used, max]) => (
-        <div key={label}>
-          <p className="flex justify-between text-xs"><span className="text-muted">{label}</span><span className="font-bold">{rupees(used)} of {rupees(max)}</span></p>
-          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-hover">
-            <div className={clsx('h-full rounded-full', used >= max * 0.8 ? 'bg-danger' : 'bg-good')} style={{ width: `${max ? Math.min(100, (used / max) * 100) : 100}%` }} />
-          </div>
-        </div>
-      ))}
-      <p className="text-[11px] leading-relaxed text-muted">{usage.dayCalls} of {usage.maxCalls} requests today. Estimated on the high side. AI stops when a limit is reached.</p>
-    </div>
-  )
-}
 
 function Status({ state }) {
   if (!state) return <span className="h-5 w-16 animate-pulse rounded-md bg-hover" />
@@ -110,7 +87,6 @@ export default function Integrations() {
                 <Status state={state} />
               </div>
               {note && <p className="mt-3 text-xs leading-relaxed text-muted">{note}</p>}
-              {id === 'ai' && state?.ready && <AiSpending usage={state.usage} />}
               {state && !state.ready && state.missing.length > 0 && (
                 <div className="mt-3 rounded-lg border border-dashed border-line bg-page p-2.5">
                   <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted">Add in Vercel</p>

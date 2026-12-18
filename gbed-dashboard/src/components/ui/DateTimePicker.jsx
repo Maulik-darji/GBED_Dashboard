@@ -3,7 +3,6 @@ import { ArrowLeft, ArrowRight, CalendarDays, Clock } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fromISODate, timeLabel, toISODate, todayISO } from '../../utils/date'
 import usePopover from './usePopover'
-import SelectMenu from './SelectMenu'
 
 // The site's date & time picker: a calendar with month / year pickers, and a
 // list of times every 15 minutes (India time). Three ways to use it:
@@ -27,17 +26,25 @@ function Calendar({ value, onPick, min, max }) {
   const days = Array.from({ length: 42 }, (_, i) => new Date(view.y, view.m, 1 - first.getDay() + i))
   const weeks = days[35].getMonth() === view.m ? 6 : 5 // skip an empty last row
   const years = Array.from({ length: 11 }, (_, i) => view.y - 5 + i) // 5 years either side of the one shown
+  const select = 'appearance-none rounded-xl border border-line bg-card py-2 pl-3 pr-7 text-sm font-medium outline-none focus:border-brand'
+  const caret = 'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[9px] leading-[7px] text-muted'
 
   return (
     <div className="w-[300px]">
       <div className="flex items-center gap-2 border-b border-line bg-hover/70 px-3 py-3">
         <button type="button" onClick={() => shift(-1)} aria-label="Previous month" title="Previous month" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"><ArrowLeft size={17} /></button>
-        <div className="min-w-0 flex-1">
-          <SelectMenu ariaLabel="Year" value={view.y} options={years.map((y) => ({ value: y, label: String(y) }))} onChange={(y) => setView((v) => ({ ...v, y }))} className="w-full rounded-xl bg-card py-2 font-medium" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <SelectMenu ariaLabel="Month" value={view.m} options={MONTHS.map((m, i) => ({ value: i, label: m }))} onChange={(m) => setView((v) => ({ ...v, m }))} className="w-full rounded-xl bg-card py-2 font-medium" />
-        </div>
+        <label className="relative flex-1">
+          <select aria-label="Year" value={view.y} onChange={(e) => setView((v) => ({ ...v, y: Number(e.target.value) }))} className={clsx(select, 'w-full')}>
+            {years.map((y) => <option key={y}>{y}</option>)}
+          </select>
+          <span className={caret}>▲<br />▼</span>
+        </label>
+        <label className="relative flex-1">
+          <select aria-label="Month" value={view.m} onChange={(e) => setView((v) => ({ ...v, m: Number(e.target.value) }))} className={clsx(select, 'w-full')}>
+            {MONTHS.map((m, i) => <option key={m} value={i}>{m}</option>)}
+          </select>
+          <span className={caret}>▲<br />▼</span>
+        </label>
         <button type="button" onClick={() => shift(1)} aria-label="Next month" title="Next month" className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-card"><ArrowRight size={17} /></button>
       </div>
       <div className="p-3">
@@ -84,12 +91,12 @@ function TimeList({ value, onPick, className }) {
     if (el) list.current.scrollTop = el.offsetTop - 8
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- only when it opens
   return (
-    <div className={clsx('flex w-full min-w-44 flex-col sm:w-44', className)}>
+    <div className={clsx('flex w-44 flex-col', className)}>
       <div className="border-b border-line bg-hover/70 px-4 py-3">
         <p className="text-sm font-bold">Time</p>
         <p className="text-xs text-muted">India time</p>
       </div>
-      <div ref={list} className="relative max-h-40 flex-1 sm:max-h-[290px] overflow-y-auto py-1.5">
+      <div ref={list} className="relative max-h-[290px] flex-1 overflow-y-auto py-1.5">
         {times.map((t) => (
           <button key={t} type="button" data-t={t} onClick={() => onPick(t)} aria-pressed={t === value}
             className={clsx('block w-full px-4 py-2 text-left text-sm transition', t === value ? 'bg-text font-bold text-page' : 'hover:bg-hover')}>
@@ -112,12 +119,7 @@ function Picker({ label, text, placeholder, icon: Icon, compact, children }) {
     const place = () => {
       const r = field.current.getBoundingClientRect()
       const below = window.innerHeight - r.bottom
-      const up = below < 400 && r.top > below
-      setPos({
-        left: Math.max(8, Math.min(r.left, window.innerWidth - 500)),
-        maxHeight: (up ? r.top : below) - 14,
-        ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
-      })
+      setPos({ left: Math.min(r.left, window.innerWidth - 500), ...(below < 400 && r.top > below ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }) })
     }
     place()
     window.addEventListener('scroll', place, true)
@@ -145,7 +147,7 @@ function Picker({ label, text, placeholder, icon: Icon, compact, children }) {
       </button>
       {open && pos && (
         <div role="dialog" aria-label={label || placeholder} style={{ position: 'fixed', zIndex: 60, ...pos }}
-          className="anim-pop flex flex-col overflow-y-auto overflow-x-hidden rounded-2xl sm:flex-row border border-line bg-card shadow-2xl">
+          className="anim-pop flex overflow-hidden rounded-2xl border border-line bg-card shadow-2xl">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -175,7 +177,7 @@ function DateTimeBody({ date, time, min, onDone }) {
   return (
     <>
       <Calendar value={day} min={min} onPick={setDay} />
-      <TimeList value={time} className="border-t border-line sm:border-l sm:border-t-0" onPick={(t) => onDone({ date: day || todayISO(), time: t })} />
+      <TimeList value={time} className="border-l border-line" onPick={(t) => onDone({ date: day || todayISO(), time: t })} />
     </>
   )
 }

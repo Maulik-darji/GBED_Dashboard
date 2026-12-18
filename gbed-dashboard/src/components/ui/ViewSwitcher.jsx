@@ -50,7 +50,7 @@ export default function ViewSwitcher({ views, value, onChange, orderKey, showLab
               onDragStart={(e) => { setDragging(id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id) }}
               onDragOver={(e) => { e.preventDefault(); setOver(id) }}
               onDragLeave={() => setOver((o) => (o === id ? null : o))}
-              onDrop={(e) => { e.preventDefault(); const from = e.dataTransfer.getData('text/plain') || dragging; if (ids.includes(from) && from !== id) moveTo(from, i); setDragging(null); setOver(null) }}
+              onDrop={(e) => { e.preventDefault(); const from = e.dataTransfer.getData('text/plain') || dragging; if (from && from !== id) moveTo(from, i); setDragging(null); setOver(null) }}
               onDragEnd={() => { setDragging(null); setOver(null) }}
               className={clsx(
                 'flex items-center rounded-lg transition',

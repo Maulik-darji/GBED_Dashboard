@@ -1,14 +1,12 @@
 import clsx from 'clsx'
 import { ChevronLeft, PencilLine, Plus, X } from 'lucide-react'
-import { useEffect } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import logo from '../../assets/patel-logo-dark.png'
 import { navItems } from '../../config/navigation'
 import { useApprovalQueue } from '../../hooks/useApprovals'
-import useMediaQuery from '../../hooks/useMediaQuery'
 import { useAuthStore } from '../../store/authStore'
-import { usePermissionStore } from '../../store/permissionStore'
 import { useSidebarLayout } from '../../store/sidebarLayoutStore'
+import { usePermissionStore } from '../../store/permissionStore'
 import ArrangeSidebar from './ArrangeSidebar'
 import Notifications from './Notifications'
 import CompanySelector from './CompanySelector'
@@ -17,32 +15,20 @@ import UserMenu from './UserMenu'
 
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const user = useAuthStore((s) => s.user)
-  const canOpen = useAuthStore((s) => s.canOpen)
-  useAuthStore((s) => s.user?.pages) // re-render when access changes
+  const can = usePermissionStore((s) => s.can)
+  usePermissionStore((s) => s.permissions) // re-render when RBAC changes
 
   const { layout, editing, setEditing } = useSidebarLayout()
   const approvalCount = useApprovalQueue().length
-  // Admins: new accounts waiting for approval, shown next to Settings
-  const isAdmin = user?.role === 'admin'
-  const loadPeople = usePermissionStore((s) => s.load)
-  const requestCount = usePermissionStore((s) => s.people.filter((p) => p.status === 'pending').length)
-  useEffect(() => {
-    if (!isAdmin) return undefined
-    loadPeople()
-    const t = setInterval(() => document.visibilityState === 'visible' && loadPeople(), 60_000)
-    return () => clearInterval(t)
-  }, [isAdmin, loadPeople])
   // While rearranging, always show names so every part is easy to recognise
-  // On phones the menu slides over the page at full width, so it always shows names
-  const wide = useMediaQuery('(min-width: 1024px)')
-  const narrow = collapsed && !editing && wide
+  const narrow = collapsed && !editing
   const pad = narrow ? 'px-4 lg:px-3' : 'px-4'
 
   // One part of the sidebar, as it normally looks. Null when the user may not see it.
   const renderPart = (id, first) => {
     if (id === 'platform') return <PlatformSelector collapsed={narrow} />
     if (id === 'company') return <CompanySelector collapsed={narrow} />
-    if (id === 'notifications') return <Notifications collapsed={narrow} onGo={onCloseMobile} />
+    if (id === 'notifications') return <Notifications collapsed={narrow} />
     if (id === 'user') return <UserMenu collapsed={narrow} />
     if (id === 'gap') return <div className="h-3" />
     if (id === 'title:ai') {
@@ -54,11 +40,10 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
       )
     }
     if (id === 'create') {
-      if (!canOpen('poster')) return null
+      if (!can(user.role, 'poster')) return null
       return (
         <Link
           to="/ai/poster"
-          state={{ fresh: true }}
           onClick={onCloseMobile}
           title={narrow ? 'Create post' : undefined}
           className="my-1 flex h-11 items-center justify-center gap-2 rounded-ui bg-brand text-[13px] font-bold text-on-brand transition hover:bg-brand-hover"
@@ -69,7 +54,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
       )
     }
     const page = navItems.find((i) => i.key === id)
-    if (!page || !canOpen(id)) return null
+    if (!page || !can(user.role, id)) return null
     const { label, to, icon: Icon } = page
     return (
       <NavLink
@@ -89,9 +74,6 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
             <span className={clsx('flex-1', narrow && 'lg:hidden')}>{label}</span>
             {id === 'approvals' && approvalCount > 0 && (
               <span className={clsx('rounded-full bg-warn px-1.5 text-[11px] font-bold text-white', narrow && 'lg:hidden')}>{approvalCount}</span>
-            )}
-            {id === 'settings' && isAdmin && requestCount > 0 && (
-              <span title={`${requestCount} access request${requestCount === 1 ? '' : 's'}`} className={clsx('rounded-full bg-brand px-1.5 text-[11px] font-bold text-on-brand', narrow && 'lg:hidden')}>{requestCount}</span>
             )}
           </>
         )}
@@ -148,7 +130,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
           )}
 
           {/* Menu: scrolls and takes the free space */}
-          <nav className={clsx('flex-1 space-y-1 overflow-y-auto overscroll-y-none', pad)}>
+          <nav className={clsx('flex-1 space-y-1 overflow-y-auto', pad)}>
             {zone('middle').map(([part, el]) => <div key={part}>{el}</div>)}
             {/* Rearrange the sidebar (also in the account menu) */}
             <button

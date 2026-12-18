@@ -20,7 +20,6 @@ async function run(mode, fn) {
     const req = fn(tx.objectStore(STORE))
     tx.oncomplete = () => resolve(req?.result)
     tx.onerror = () => reject(tx.error)
-    tx.onabort = () => reject(tx.error || new Error('This browser could not save the file.')) // e.g. its storage is full
   })
 }
 

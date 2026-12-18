@@ -1,10 +1,7 @@
 import clsx from 'clsx'
-import { ChevronsUpDown, LayoutList, LogOut, PencilLine } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronsUpDown, LayoutList, LogOut } from 'lucide-react'
 import { useAuthStore } from '../../store/authStore'
 import { useSidebarLayout } from '../../store/sidebarLayoutStore'
-import ChangeNameDialog from '../settings/ChangeNameDialog'
-import useMenuPlace from '../ui/useMenuPlace'
 import usePopover from '../ui/usePopover'
 
 function Avatar({ name }) {
@@ -15,12 +12,10 @@ function Avatar({ name }) {
   )
 }
 
-// Card at the bottom of the sidebar. Opens upward: change name, rearrange sidebar, sign out.
+// Card at the bottom of the sidebar. Opens upward: rearrange sidebar + sign out.
 export default function UserMenu({ collapsed }) {
   const { user, logout } = useAuthStore()
   const { open, toggle, ref } = usePopover()
-  const place = useMenuPlace(open, ref, 'desktop')
-  const [renaming, setRenaming] = useState(false)
   const setEditing = useSidebarLayout((s) => s.setEditing)
 
   return (
@@ -48,7 +43,12 @@ export default function UserMenu({ collapsed }) {
       </button>
 
       {open && (
-        <div style={place} className="anim-pop z-30 overflow-y-auto rounded-ui border border-line bg-card p-2 shadow-xl lg:w-64">
+        <div className={clsx(
+          // phones: open upward inside the sidebar; desktop: open to the right of it
+          'anim-pop absolute bottom-full left-0 z-30 mb-2 w-full rounded-ui border border-line bg-card p-2 shadow-xl',
+          'lg:bottom-0 lg:left-full lg:mb-0 lg:w-64',
+          collapsed ? 'lg:ml-2' : 'lg:ml-3',
+        )}>
           <div className="flex items-center gap-2.5 p-2">
             <Avatar name={user.name} />
             <span className="min-w-0 flex-1">
@@ -65,16 +65,6 @@ export default function UserMenu({ collapsed }) {
             type="button"
             onClick={() => {
               toggle()
-              setRenaming(true)
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-hover"
-          >
-            <PencilLine size={15} /> Change name
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              toggle()
               setEditing(true)
             }}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-hover"
@@ -83,14 +73,13 @@ export default function UserMenu({ collapsed }) {
           </button>
           <button
             type="button"
-            onClick={async () => { const r = await logout(); if (!r.ok) window.alert(r.error) }}
+            onClick={logout}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold text-danger hover:bg-danger-bg"
           >
             <LogOut size={15} /> Sign out
           </button>
         </div>
       )}
-      {renaming && <ChangeNameDialog onClose={() => setRenaming(false)} />}
     </div>
   )
 }

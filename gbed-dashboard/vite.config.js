@@ -38,19 +38,8 @@ function localApi(load) {
 export default defineConfig(({ mode }) => {
   // Server secrets go to the api/ functions only (process.env), never to the
   // browser bundle: Vite only exposes variables that start with VITE_.
-  // Settings already in the shell win. Settings from the .env files are applied
-  // again whenever Vite reloads, so an edited or removed value takes effect
-  // without stopping `npm run dev`. loadEnv prefers a value already in
-  // process.env over the file, so the file's values from last time come out first.
-  const fromFile = (globalThis.__gbedEnvFromFile ??= new Set())
-  for (const k of fromFile) delete process.env[k]
   const serverEnv = loadEnv(mode, process.cwd(), '')
-  for (const k of fromFile) if (!(k in serverEnv)) fromFile.delete(k)
-  for (const [k, v] of Object.entries(serverEnv)) {
-    if (k in process.env && !fromFile.has(k)) continue
-    process.env[k] = v
-    fromFile.add(k)
-  }
+  for (const [k, v] of Object.entries(serverEnv)) if (!(k in process.env)) process.env[k] = v
 
   return {
     base: process.env.BASE_PATH || '/',
@@ -72,8 +61,7 @@ export default defineConfig(({ mode }) => {
       target: 'es2022',
     },
     server: {
-      // A pattern with a "/" is compared with the full path, so these start at this folder
-      fs: { deny: ['.env', '.env.*', '*.local', ...['api', 'scripts', '.data'].map((d) => `${process.cwd()}/${d}/**`)] },
+      fs: { deny: ['.env', '.env.*', '*.local', 'api/**', 'scripts/**'] },
     },
   }
 })

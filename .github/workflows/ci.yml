@@ -1,6 +1,6 @@
 # Runs on every push and pull request: lint, tests, build, and a scan of the
 # built site for secrets. A red check means do not merge or deploy.
-# Run the same thing locally with:  npm run check   (inside gbed-dashboard/)
+# Run the same thing locally with:  npm run check   (inside a site's folder)
 name: CI
 
 on:
@@ -14,9 +14,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # gbed-dashboard = current live site, gbed-dashboard-new = new version, gbed-personal = personal site
+        site: [gbed-dashboard, gbed-dashboard-new, gbed-personal]
     defaults:
       run:
-        working-directory: gbed-dashboard
+        working-directory: ${{ matrix.site }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,7 +29,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: gbed-dashboard/package-lock.json
+          cache-dependency-path: ${{ matrix.site }}/package-lock.json
 
       - run: npm ci
       - run: npm run lint

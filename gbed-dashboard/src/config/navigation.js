@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, CalendarDays, CalendarRange, Images, LayoutGrid, Newspaper, PenLine, Settings } from 'lucide-react'
+import { Building2, ClipboardCheck, CalendarDays, FileText, Images, LayoutGrid, Newspaper, PenLine, Settings } from 'lucide-react'
 
 // Every page in the sidebar. `key` is what RBAC permissions refer to.
 // `adminOnly` pages can never be given to other roles.
@@ -7,7 +7,7 @@ export const navSections = [
     items: [
       { key: 'master', label: 'Master Home', to: '/master', icon: Building2 },
       { key: 'home', label: 'Dashboard', to: '/', icon: LayoutGrid },
-      { key: 'approvals', label: 'Content Manager', to: '/approvals', icon: ClipboardCheck },
+      { key: 'approvals', label: 'Approvals', to: '/approvals', icon: ClipboardCheck },
     ],
   },
   {
@@ -21,7 +21,7 @@ export const navSections = [
   {
     items: [
       // Published, Scheduled and Draft posts, one page each (opens on Scheduled); sits next to Planner
-      { key: 'posts', label: 'Content calendar', to: '/posts', icon: CalendarRange },
+      { key: 'posts', label: 'Posts', to: '/posts', icon: FileText },
       { key: 'planner', label: 'Planner', to: '/planner', icon: CalendarDays },
       { key: 'settings', label: 'Settings', to: '/settings', icon: Settings, adminOnly: true },
     ],

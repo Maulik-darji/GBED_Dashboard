@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Bell, EyeOff, GripVertical, Lock, Type, Layers, Mov
 import { useState } from 'react'
 import { navItems } from '../../config/navigation'
 import { useAuthStore } from '../../store/authStore'
+import { usePermissionStore } from '../../store/permissionStore'
 import { isFixed, partLabels, useSidebarLayout, ZONES } from '../../store/sidebarLayoutStore'
 
 const partIcons = {
@@ -20,15 +21,15 @@ const zoneHints = {
 // to move it within an area or into another area. Saved straight away.
 export default function ArrangeSidebar() {
   const { layout, move, step, reset, setEditing } = useSidebarLayout()
-  const canOpen = useAuthStore((s) => s.canOpen)
-  useAuthStore((s) => s.user?.pages)
+  const user = useAuthStore((s) => s.user)
+  const can = usePermissionStore((s) => s.can)
   const [dragging, setDragging] = useState(null)
   const [target, setTarget] = useState(null) // { zone, index } where it would land
 
   const info = (id) => {
     const page = navItems.find((i) => i.key === id)
-    if (page) return { label: page.label, Icon: page.icon, hidden: !canOpen(id) }
-    return { label: partLabels[id], Icon: partIcons[id], hidden: id === 'create' && !canOpen('poster') }
+    if (page) return { label: page.label, Icon: page.icon, hidden: !can(user.role, id) }
+    return { label: partLabels[id], Icon: partIcons[id], hidden: id === 'create' && !can(user.role, 'poster') }
   }
 
   const overRow = (e, zone, index) => {
@@ -54,9 +55,9 @@ export default function ArrangeSidebar() {
     return null
   }
 
-  // Already at the very top / bottom? (an empty area above or below still counts as a place to go)
-  const first = layout[ZONES[0].id].find((p) => !isFixed(p))
-  const last = layout[ZONES.at(-1).id].findLast((p) => !isFixed(p))
+  const movable = ZONES.flatMap(({ id }) => layout[id]).filter((p) => !isFixed(p))
+  const first = movable[0]
+  const last = movable.at(-1)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
