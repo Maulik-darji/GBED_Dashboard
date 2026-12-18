@@ -6,17 +6,17 @@
 // looks at the picture itself. Keep the same return shape and nothing else changes.
 
 export const categories = [
-  { id: 'progress', name: 'Site progress', color: '#2f6f8f', words: ['progress', 'foundation', 'slab', 'column', 'excavation', 'concrete', 'pour', 'casting', 'piling', 'milestone', 'topping'] },
-  { id: 'structures', name: 'Structures', color: '#7a5ea8', words: ['bridge', 'tower', 'building', 'viaduct', 'flyover', 'metro', 'tunnel', 'highway', 'road', 'dam', 'structure', 'facade'] },
-  { id: 'machinery', name: 'Machinery', color: '#c98a12', words: ['crane', 'excavator', 'machine', 'machinery', 'jcb', 'truck', 'dumper', 'roller', 'mixer', 'equipment', 'plant'] },
-  { id: 'safety', name: 'Safety', color: '#b3402c', words: ['safety', 'helmet', 'ppe', 'harness', 'drill', 'fire', 'hazard', 'barricade', 'toolbox'] },
-  { id: 'people', name: 'People & team', color: '#3f7255', words: ['team', 'engineer', 'worker', 'crew', 'staff', 'people', 'portrait', 'group', 'employee', 'labour'] },
+  { id: 'progress', name: 'Site progress', color: '#24769f', words: ['progress', 'foundation', 'slab', 'column', 'excavation', 'concrete', 'pour', 'casting', 'piling', 'milestone', 'topping'] },
+  { id: 'structures', name: 'Structures', color: '#7b58b5', words: ['bridge', 'tower', 'building', 'viaduct', 'flyover', 'metro', 'tunnel', 'highway', 'road', 'dam', 'structure', 'facade'] },
+  { id: 'machinery', name: 'Machinery', color: '#cb8708', words: ['crane', 'excavator', 'machine', 'machinery', 'jcb', 'truck', 'dumper', 'roller', 'mixer', 'equipment', 'plant'] },
+  { id: 'safety', name: 'Safety', color: '#c43e27', words: ['safety', 'helmet', 'ppe', 'harness', 'drill', 'fire', 'hazard', 'barricade', 'toolbox'] },
+  { id: 'people', name: 'People & team', color: '#2f7b53', words: ['team', 'engineer', 'worker', 'crew', 'staff', 'people', 'portrait', 'group', 'employee', 'labour'] },
   { id: 'events', name: 'Events', color: '#f58220', words: ['event', 'ceremony', 'award', 'inauguration', 'launch', 'visit', 'meeting', 'celebration', 'csr', 'plantation', 'puja'] },
-  { id: 'aerial', name: 'Aerial & drone', color: '#2a8a8a', words: ['drone', 'aerial', 'birdseye', 'bird', 'top view', 'overview', 'timelapse', 'time-lapse'] },
+  { id: 'aerial', name: 'Aerial & drone', color: '#1b8b8b', words: ['drone', 'aerial', 'birdseye', 'bird', 'top view', 'overview', 'timelapse', 'time-lapse'] },
 ]
 
 export const categoryById = Object.fromEntries(categories.map((c) => [c.id, c]))
-export const OTHER = { id: 'other', name: 'Other', color: '#7a7264' }
+export const OTHER = { id: 'other', name: 'Other', color: '#746a59' }
 categoryById.other = OTHER
 
 // Width/height of an image or video, to tag orientation.

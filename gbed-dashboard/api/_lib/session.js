@@ -3,7 +3,9 @@
 // it to other sites (SameSite=Strict). The user's role lives inside the signed
 // token, so editing anything in the browser cannot make someone an admin.
 
-import { config, findUser, requireSessionSecret } from './config.js'
+import { pagesOf } from './access.js'
+import { findPerson } from './accounts.js'
+import { config, requireSessionSecret } from './config.js'
 import { b64url, hmac, randomToken, safeEqual } from './crypto.js'
 import { HttpError, cookie, isHttps, parseCookies } from './http.js'
 import { log, maskEmail } from './log.js'
@@ -42,11 +44,23 @@ export function verifyToken(token) {
 
 /** Make a signed token for `user`. Exported for tests. */
 export function signToken(user, via = 'code', now = Math.floor(Date.now() / 1000)) {
-  return sign({ sub: user.email, role: user.role, via, iat: now, exp: now + config.sessionHours * 3600, jti: randomToken(12) })
+  // pwd: when their password last changed. A reset or a new password changes
+  // it, which ends every session made before (see currentUser).
+  return sign({ sub: user.email, role: user.role, via, iat: now, exp: now + config.sessionHours * 3600, jti: randomToken(12), pwd: user.passwordChangedAt || null })
 }
 
-// What the browser is allowed to know about the signed-in person
-export const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, department: u.department })
+// What the browser is allowed to know about the signed-in person.
+// mustChangePassword: signed in with a temporary password from IT, so the only
+// page they can use is "Set your password".
+export const publicUser = (u) => ({
+  id: u.id, name: u.name, email: u.email, role: u.role, department: u.department,
+  ...(u.mustChange ? { mustChangePassword: true } : {}),
+})
+
+// The same, plus the pages they may open (role rule + their own exceptions)
+export async function sessionUser(u) {
+  return { ...publicUser(u), pages: await pagesOf(u) }
+}
 
 export function startSession(req, res, user, via = 'code') {
   const maxAge = config.sessionHours * 3600
@@ -58,22 +72,43 @@ export function endSession(req, res) {
   res.setHeader('Set-Cookie', cookie(cookieName(req), '', { maxAge: 0, secure: isHttps(req) }))
 }
 
-// The signed-in user, re-checked against the directory on every request, so a
-// person removed from GBED_USERS (or whose role changes) loses access at once.
-export function currentUser(req) {
+// The signed-in user, re-checked on every request, so a person who is removed,
+// blocked, or whose role changes loses access at once.
+export async function currentUser(req) {
   const payload = verifyToken(parseCookies(req)[cookieName(req)])
   if (!payload) return null
-  const user = findUser(payload.sub)
-  if (!user) {
-    log.info('session.user_removed', { email: maskEmail(payload.sub) })
+  const user = await findPerson(payload.sub)
+  if (!user || user.status !== 'active') {
+    log.info('session.user_removed', { email: maskEmail(payload.sub), status: user?.status || 'gone' })
+    return null
+  }
+  // The password was reset or changed after this session began: sign it out
+  if ((payload.pwd ?? null) !== (user.passwordChangedAt || null)) {
+    log.info('session.password_changed', { email: maskEmail(payload.sub) })
     return null
   }
   return user
 }
 
-export function requireUser(req, ...roles) {
-  const user = currentUser(req)
+/**
+ * The signed-in user, who must also be allowed to open `page` (see access.js).
+ * @throws {HttpError} 401 or 403
+ */
+export async function requirePage(req, page) {
+  const user = await requireUser(req)
+  if (!(await pagesOf(user)).includes(page)) throw new HttpError(403, 'You do not have access to this.')
+  return user
+}
+
+/**
+ * The signed-in user, or 401. People still on a temporary password get 403
+ * everywhere except the few routes that call currentUser() directly
+ * (session, change-password, logout).
+ */
+export async function requireUser(req, ...roles) {
+  const user = await currentUser(req)
   if (!user) throw new HttpError(401, 'Please sign in.')
+  if (user.mustChange) throw new HttpError(403, 'Choose your own password first.')
   if (roles.length && !roles.includes(user.role)) throw new HttpError(403, 'You do not have access to this.')
   return user
 }

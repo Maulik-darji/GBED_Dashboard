@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute'
 import RequirePermission from './components/RequirePermission'
 import DashboardLayout from './layouts/DashboardLayout'
 import Login from './pages/Login'
+import SetPassword from './pages/SetPassword'
 
 // Each page downloads only when it is first opened, so sign-in loads fast.
 const Home = lazy(() => import('./pages/Home'))
@@ -40,6 +41,8 @@ export default function App() {
 
       {/* Everything below needs a signed-in user */}
       <Route element={<ProtectedRoute />}>
+        {/* First sign-in with a temporary password from IT lands here */}
+        <Route path="/set-password" element={<SetPassword />} />
         {/* Master Home is a full page of its own, without the sidebar */}
         <Route path="/master" element={guarded('master', <MasterHome />)} />
         <Route element={<DashboardLayout />}>
@@ -51,6 +54,8 @@ export default function App() {
           <Route path="/ai/poster" element={guarded('poster', <Poster />)} />
           <Route path="/ai/media" element={guarded('media', <MediaCollector />)} />
           <Route path="/approvals" element={guarded('approvals', <Approvals />)} />
+          {/* Old address of the content calendar */}
+          <Route path="/calendar" element={<Navigate to="/posts" replace />} />
           <Route path="/planner" element={guarded('planner', <Planner />)} />
           <Route path="/settings" element={guarded('settings', <Settings />)} />
         </Route>

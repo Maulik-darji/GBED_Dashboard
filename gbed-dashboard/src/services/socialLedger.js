@@ -11,9 +11,10 @@
 // with the dashboard. Numbers are repeatable (seeded), so the demo is stable.
 
 import { demoScale } from '../config/companies'
+import { DEMO } from '../config/demo'
 import { hasMetric } from '../config/socialApis'
 import { uploadCycle } from '../data/planner'
-import { addDays, fromISODate, todayISO } from '../utils/date'
+import { addDays, daysBetween, fromISODate, todayISO } from '../utils/date'
 
 // Small repeatable "random" number between 0 and 1
 export function rnd(...parts) {
@@ -23,7 +24,7 @@ export function rnd(...parts) {
 }
 
 // SAMPLE audience at Patel Infrastructure's scale; other companies are scaled with demoScale
-const followerBase = { linkedin: 48000, instagram: 14000, facebook: 22000, youtube: 6500, x: 3000 }
+const followerBase = { linkedin: 12400, instagram: 5200, facebook: 7800, youtube: 1900, x: 850 }
 const viewsPerThousand = { linkedin: 34, instagram: 52, facebook: 26, youtube: 60, x: 40 } // per day
 const engagementRate = { linkedin: 0.042, instagram: 0.05, facebook: 0.03, youtube: 0.038, x: 0.014 }
 const growth = { linkedin: 0.0011, instagram: 0.0009, facebook: 0.0004, youtube: 0.001, x: 0.0003 } // per follower per day
@@ -31,7 +32,9 @@ const weekendFactor = { linkedin: 0.55, instagram: 1.05, facebook: 1, youtube: 1
 const clickRate = { linkedin: 0.009, facebook: 0.006 }
 const themeBoost = { people: 1.3, csr: 1.2, brand: 1.15, progress: 1.1, safety: 0.95, technology: 1.05, sustainability: 0.9 }
 
-export const HISTORY_DAYS = 200 // enough for a 90-day period and the 90 days before it
+// Daily history from 1 January two years ago: enough to show any month or year
+// since last January, compared with the period before it (see services/periods.js)
+const historyDays = (end) => daysBetween(`${Number(end.slice(0, 4)) - 2}-01-01`, end) + 1
 const POST_LIFE = 45 // days a post keeps getting a share of views
 const OLDER = 0.45 // weight of older posts + profile in a day's numbers
 
@@ -49,10 +52,19 @@ export function accountLedger(company, channel) {
   const key = `${company}|${channel}|${end}`
   if (cache.has(key)) return cache.get(key)
 
+  // Demo data off: no made-up numbers. Real account numbers need the platforms' insights APIs.
+  if (!DEMO) {
+    const empty = { company, channel, rows: [], perPost: {} }
+    cache.set(key, empty)
+    return empty
+  }
+
   const posts = published(company, channel)
   const postDays = new Set(posts.map((p) => p.date))
   const scale = demoScale[company] ?? 1
-  let followers = Math.round(followerBase[channel] * scale * (1 - growth[channel] * HISTORY_DAYS * 0.8))
+  const HISTORY_DAYS = historyDays(end)
+  // Start low enough that the audience grows to about its sample size by today
+  let followers = Math.round(followerBase[channel] * scale * Math.exp(-growth[channel] * HISTORY_DAYS * 0.72))
   const liveliness = 0.7 + rnd(company, channel, 'liveliness') * 0.6 // some audiences are more active
   // How strongly each post pulls views, and how engaging it is, on this platform
   const pull = Object.fromEntries(posts.map((p) => [p.id, (themeBoost[p.theme] || 1) * (0.5 + rnd(p.id, channel, 'pull') * 1.2)]))

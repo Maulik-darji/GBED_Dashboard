@@ -9,13 +9,16 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "hash-code": "node scripts/hash-code.mjs",
-    "new-secret": "node scripts/new-secret.mjs",
     "test": "node --test \"tests/**/*.test.js\"",
     "test:watch": "node --test --watch \"tests/**/*.test.js\"",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "check": "npm run lint && npm test && npm run build && npm run check:bundle"
+    "check": "npm run lint && npm test && npm run build && npm run check:bundle",
+    "hash-password": "node scripts/hash-password.mjs",
+    "new-secret": "node scripts/new-secret.mjs",
+    "connect-claude": "node scripts/connect-claude.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",

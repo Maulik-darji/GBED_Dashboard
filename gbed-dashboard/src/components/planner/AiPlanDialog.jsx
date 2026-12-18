@@ -2,14 +2,18 @@ import clsx from 'clsx'
 import { ArrowLeft, Download, FileUp, LoaderCircle, Sparkles, Trash2 } from 'lucide-react'
 import BrandLogo from '../ui/BrandLogo'
 import { useRef, useState } from 'react'
+import { companyById } from '../../config/companies'
+import { useCompanyStore } from '../../store/companyStore'
 import { channels } from '../../config/platforms'
 import { themeById, themes } from '../../data/planner'
 import { generatePlan, readSchedule, slotsFromPattern, TEMPLATE_CSV } from '../../services/planGenerator'
 import { addDays, fromISODate, todayISO } from '../../utils/date'
 import { DatePicker, TimePicker } from '../ui/DateTimePicker'
 import Modal from '../ui/Modal'
+import SelectMenu from '../ui/SelectMenu'
 
 const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const themeOptions = themes.map((t) => ({ value: t.id, label: t.name }))
 const field = 'w-full rounded-ui border border-line bg-page px-3 py-2 text-sm outline-none focus:border-brand'
 
 const niceDate = (iso) => fromISODate(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
@@ -109,12 +113,10 @@ function PatternSource({ onSlots }) {
       <div className="grid gap-3 sm:grid-cols-3">
         <DatePicker label="From" value={start} onChange={(d) => { setStart(d); if (d > end) setEnd(d) }} />
         <DatePicker label="To" value={end} min={start} onChange={setEnd} />
-        <label>
+        <div>
           <span className="mb-1.5 block font-mono text-[10px] font-bold uppercase tracking-wider text-muted">Posts per day</span>
-          <select value={perDay} onChange={(e) => setPerDay(+e.target.value)} className={field}>
-            {[1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
+          <SelectMenu value={perDay} options={[1, 2, 3].map((n) => ({ value: n, label: String(n) }))} onChange={setPerDay} ariaLabel="Posts per day" className="w-full" />
+        </div>
       </div>
 
       <div>
@@ -210,9 +212,7 @@ function Preview({ posts, setPosts, problems, onBack, onAdd }) {
                   <div className="mt-1 w-28"><TimePicker compact value={p.time} onChange={(t) => edit(i, { time: t })} /></div>
                 </td>
                 <td className="px-2 py-2">
-                  <select value={p.theme} onChange={(e) => edit(i, { theme: e.target.value })} className="w-36 rounded-md border border-line bg-page px-1.5 py-1 text-xs">
-                    {themes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                  </select>
+                  <SelectMenu size="sm" value={p.theme} options={themeOptions} onChange={(v) => edit(i, { theme: v })} ariaLabel="Theme" className="w-36" />
                   <span className="mt-1 block h-1 w-36 rounded" style={{ background: themeById[p.theme]?.color }} />
                 </td>
                 <td className="px-2 py-2">
@@ -264,11 +264,14 @@ export default function AiPlanDialog({ onClose, onAdd }) {
   const [busy, setBusy] = useState(false)
   const [posts, setPosts] = useState(null)
   const [problems, setProblems] = useState([])
+  const company = useCompanyStore((st) => st.company)
 
   const plan = async (slots, issues) => {
     setBusy(true)
     setProblems(issues)
-    setPosts(await generatePlan(slots))
+    const { posts: planned, aiError } = await generatePlan(slots, companyById[company].name)
+    if (aiError) setProblems([...issues, `AI could not write the ideas (${aiError}) so the built-in idea bank was used.`])
+    setPosts(planned)
     setBusy(false)
   }
 

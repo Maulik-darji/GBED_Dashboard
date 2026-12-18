@@ -7,6 +7,7 @@ import { BoardView, CardsView, ListView, TableView } from '../../components/rese
 import ViewSwitcher from '../../components/ui/ViewSwitcher'
 import PageHeader from '../../components/ui/PageHeader'
 import SampleNote from '../../components/ui/SampleNote'
+import { DEMO } from '../../config/demo'
 import { channelById } from '../../config/platforms'
 import { COLLECTED_ON, competitorPosts } from '../../data/competitors'
 import { samplePosts } from '../../data/competitorSamples'
@@ -14,6 +15,7 @@ import { researchItems, researchTabs } from '../../data/research'
 import { companyById } from '../../config/companies'
 import { useCompanyStore } from '../../store/companyStore'
 import { useCompetitors } from '../../store/competitorStore'
+import usePageState from '../../hooks/usePageState'
 
 const VIEW_KEY = 'gbed-research-view'
 
@@ -26,15 +28,15 @@ const views = [
 
 // AI Feeder Researcher: competitor posts, and where we can position ourselves.
 export default function Researcher() {
-  const [tab, setTab] = useState('competitors')
+  const [tab, setTab] = usePageState('researcher.tab', 'competitors', (v) => v === 'competitors' || Boolean(researchItems[v]))
   const [running, setRunning] = useState(false)
-  const [updated, setUpdated] = useState('Today, 9:00 AM')
+  const [updated, setUpdated] = useState(COLLECTED_ON)
   const [view, setView] = useState(() => {
     const saved = localStorage.getItem(VIEW_KEY)
     return views.some((v) => v.id === saved) ? saved : 'cards'
   })
-  const [competitor, setCompetitor] = useState('all')
-  const [platform, setPlatform] = useState('all')
+  const [competitor, setCompetitor] = usePageState('researcher.competitor', 'all')
+  const [platform, setPlatform] = usePageState('researcher.platform', 'all', (v) => v === 'all' || Boolean(channelById[v]))
   const [editing, setEditing] = useState(false)
   const competitors = useCompetitors()
   const companyName = companyById[useCompanyStore((st) => st.company)].name
@@ -85,7 +87,8 @@ export default function Researcher() {
           <button
             type="button"
             onClick={run}
-            disabled={running}
+            disabled={running || !DEMO}
+            title={DEMO ? undefined : 'Works once the research service is connected'}
             className="flex items-center gap-2 rounded-ui bg-brand px-4 py-2.5 text-sm font-bold text-on-brand transition hover:bg-brand-hover disabled:opacity-60"
           >
             <RefreshCw size={15} className={clsx(running && 'animate-spin')} />
@@ -95,13 +98,17 @@ export default function Researcher() {
       />
 
       <div className="space-y-5 p-4 md:p-6">
-        <SampleNote>
+        {!DEMO ? (
+          <SampleNote>
+            Nothing collected yet. Competitor posts and positioning ideas show here once the research service is connected. To see examples, turn on demo data in Settings.
+          </SampleNote>
+        ) : <SampleNote>
           YouTube posts are real public videos from each company’s official channel, collected on {COLLECTED_ON}; view counts are from that day.
           LinkedIn, Instagram, Facebook and X posts are made-up samples (marked “Sample”) until the research service is connected; their “Open profile” links go to the company’s real profile where we found one.
           Reach means views on YouTube and likes + comments + shares elsewhere. Positioning ideas are samples.
-        </SampleNote>
+        </SampleNote>}
 
-        <p className="text-right text-xs text-muted">Last updated: <span className="font-semibold text-text">{updated}</span></p>
+        {DEMO && <p className="text-right text-xs text-muted">Last updated: <span className="font-semibold text-text">{updated}</span></p>}
 
         <div className="flex flex-wrap gap-1 rounded-ui border border-line bg-card p-1">
           {researchTabs.map((t, i) => (

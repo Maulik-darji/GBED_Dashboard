@@ -17,7 +17,9 @@ export const config = {
   // Long random string (64+ chars) used to sign the sign-in cookie.
   // Changing it signs everyone out.
   sessionSecret: env('SESSION_SECRET'),
-  sessionHours: Math.min(Math.max(Number(env('SESSION_HOURS')) || 8, 1), 24),
+  // How long a sign-in lasts: default 30 days, at most 90. Removing or blocking
+  // someone, or resetting their password, still signs them out at once.
+  sessionHours: Math.min(Math.max(Number(env('SESSION_HOURS')) || 720, 1), 2160),
 
   // ---- Database: Supabase (placeholder until the Pro plan is bought) ----
   supabase: {
@@ -25,6 +27,9 @@ export const config = {
     anonKey: env('SUPABASE_ANON_KEY'), // used only server-side here, for the sign-in exchange
     serviceRoleKey: env('SUPABASE_SERVICE_ROLE_KEY'), // full DB access: server only, never the browser
   },
+
+  // Email domains an admin may add people with (Settings → Users), comma separated
+  accountDomains: (env('ACCOUNT_EMAIL_DOMAINS') || 'patelinfra.com').toLowerCase().split(',').map((d) => d.trim()).filter(Boolean),
 
   // ---- Microsoft Entra ID sign-in (through Supabase Auth's "Azure" provider) ----
   // Set ENTRA_ENABLED=true once the Azure provider is configured in Supabase.
@@ -49,7 +54,7 @@ export const config = {
 
 // The people who can sign in, until the directory moves to Supabase.
 // GBED_USERS is a JSON array; each code is stored only as a scrypt hash made
-// with `npm run hash-code`. Example (one line in the env var):
+// with `npm run hash-password`. Example (one line in the env var):
 // [{"email":"a@patelinfra.com","name":"A","role":"admin","department":"Management","codeHash":"scrypt:..."}]
 let cachedUsers
 export function directory() {

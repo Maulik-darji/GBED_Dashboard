@@ -8,12 +8,18 @@ export default function usePopover() {
   useEffect(() => {
     if (!open) return
     const onDown = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false)
-    const onKey = (e) => e.key === 'Escape' && setOpen(false)
+    // Capture, and stopped here: Escape closes this menu, not the dialog around it.
+    // A dropdown open inside it goes first.
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || ref.current?.querySelector('[role="combobox"][aria-expanded="true"]')) return
+      e.stopPropagation()
+      setOpen(false)
+    }
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     return () => {
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
     }
   }, [open])
 

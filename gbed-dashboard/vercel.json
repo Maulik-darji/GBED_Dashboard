@@ -5,9 +5,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
+    "api/ai/*.js": { "memory": 1024, "maxDuration": 90 },
+    "api/poster/*.js": { "memory": 1024, "maxDuration": 30 },
     "api/**/*.js": { "memory": 1024, "maxDuration": 10 }
   },
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/((?!api/|assets/).*)", "destination": "/index.html" }],
   "headers": [
     {
       "source": "/(.*)",

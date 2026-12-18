@@ -7,8 +7,8 @@ import PostCover from '../components/posts/PostCover'
 import { Card } from '../components/ui/Card'
 import { ChannelChip, StatusBadge } from '../components/ui/Chip'
 import PageHeader from '../components/ui/PageHeader'
-import { companyById } from '../config/companies'
-import { users } from '../data/users'
+import { companyById, groupCompanies } from '../config/companies'
+import { useDirectoryStore } from '../store/directoryStore'
 import { postLink, useApprovalQueue } from '../hooks/useApprovals'
 import { useAllPosts } from '../hooks/useCompanyPosts'
 import { authorFor, isWaiting, statusLabel } from '../services/postInsights'
@@ -56,7 +56,8 @@ function Decisions({ list, empty, open }) {
 // plus what they decided recently and the posts they themselves sent for approval.
 export default function Approvals() {
   const user = useAuthStore((s) => s.user)
-  const { approve, approvers, changes } = useApprovalStore()
+  const { approve, approverFor, changes } = useApprovalStore()
+  const users = useDirectoryStore((s) => s.people)
   const setCompany = useCompanyStore((s) => s.setCompany)
   const queue = useApprovalQueue()
   const all = useAllPosts()
@@ -65,7 +66,7 @@ export default function Approvals() {
   const threads = useApprovalStore((st) => st.threads)
   const [done, setDone] = useState('')
 
-  const myCompanies = Object.entries(approvers).filter(([, e]) => e === user.email).map(([c]) => companyById[c]?.name)
+  const myCompanies = groupCompanies.filter((c) => approverFor(c.id) === user.email).map((c) => c.name)
   const decided = useMemo(
     () => all.filter((p) => changes[p.id]?.by === user.email && !changes[p.id].submitted).sort((a, b) => b.decision.at.localeCompare(a.decision.at)),
     [all, changes, user],
@@ -96,7 +97,7 @@ export default function Approvals() {
           ? `You approve posts for ${myCompanies.length === 1 ? myCompanies[0] : `${myCompanies.length} group companies`}. Change approvers in Settings.`
           : 'You are not an approver for any company. Track the posts you sent for approval here.'}
       />
-      <div className="space-y-6 px-8 pb-10 pt-6">
+      <div className="space-y-6 px-4 pb-10 md:px-8 pt-6">
         {done && <p className="anim-fade flex items-center gap-2 rounded-ui bg-good/10 px-4 py-2.5 text-sm font-semibold text-good"><CheckCircle2 size={16} /> <span className="flex-1">{done}</span>
           {!done.startsWith('Feedback') && <button type="button" onClick={() => { setTab(done.startsWith('Approved') ? 'approved' : 'sent-back'); setDone('') }} className="shrink-0 underline-offset-2 hover:underline">
             View {done.startsWith('Approved') ? 'approved' : 'changes requested'} →
@@ -146,7 +147,7 @@ export default function Approvals() {
                         </span>
                       </div>
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex flex-wrap gap-2 sm:shrink-0">
                       <button type="button" onClick={() => setFeedback(p)} title="Add feedback without sending it back"
                         className="flex items-center gap-1.5 rounded-ui border border-line px-4 py-2 text-sm font-bold transition hover:border-brand">
                         <MessageSquareText size={15} /> Feedback
@@ -174,7 +175,7 @@ export default function Approvals() {
               {sent.map((p) => (
                 <Link key={p.id} to={postLink(p)} onClick={() => open(p)} className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-hover">
                   <span className="flex-1 font-semibold">{p.title}</span>
-                  <span className="text-xs text-muted">Approver: {users.find((u) => u.email === approvers[p.company])?.name}</span>
+                  <span className="text-xs text-muted">Approver: {users.find((u) => u.email === approverFor(p.company))?.name}</span>
                   <StatusBadge status={statusLabel(p)} />
                 </Link>
               ))}

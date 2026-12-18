@@ -1,26 +1,69 @@
 import clsx from 'clsx'
-import { ArrowLeft, CalendarClock, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { ArrowLeft, Bookmark, CalendarClock, ChevronLeft, ChevronRight, Clock, Eye, Heart, MessageCircle, MousePointerClick, Percent, Share2, Sparkles, Timer, Users, Zap } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import ApprovalPanel from '../components/posts/ApprovalPanel'
 import PostCover from '../components/posts/PostCover'
+import PostNowDialog, { LivePanel } from '../components/posts/PostNowDialog'
 import Breadcrumbs from '../components/ui/Breadcrumbs'
 import Sparkline from '../components/charts/Sparkline'
 import { Card, CardHeader } from '../components/ui/Card'
 import { ChannelChip, StatusBadge } from '../components/ui/Chip'
 import SampleNote from '../components/ui/SampleNote'
+import { DEMO } from '../config/demo'
 import { metricLabel } from '../config/socialApis'
 import { themeById } from '../data/planner'
 import useCompanyPosts from '../hooks/useCompanyPosts'
+import useServerPosts from '../hooks/useServerPosts'
 import { enrich, fmt, isWaiting, pctText, slugFor, sortForStatus, statusBySlug, statusLabel } from '../services/postInsights'
+import { plannedGone } from '../services/postList'
+import { plannedKey } from '../services/postNow'
+import { useAuthStore } from '../store/authStore'
 import { dayLabel } from '../utils/date'
 
-function Tile({ label, value, tone, sub }) {
+// Every number has its own icon and colour, the same in the tiles and the table,
+// so it is recognised without reading the label
+const looks = {
+  views: [Eye, 'bg-warn', 'text-warn', 'bg-warn/10 border-warn/30'],
+  engagements: [Sparkles, 'bg-info', 'text-info', 'bg-info/10 border-info/30'],
+  rate: [Percent, 'bg-good', 'text-good', 'bg-good/10 border-good/30'],
+  clicks: [MousePointerClick, 'bg-brand', 'text-brand', 'bg-brand/10 border-brand/30'],
+  likes: [Heart, 'bg-[#d6336c]', 'text-[#d6336c]'],
+  comments: [MessageCircle, 'bg-[#1971c2]', 'text-[#1971c2]'],
+  shares: [Share2, 'bg-[#0c8577]', 'text-[#0c8577]'],
+  saves: [Bookmark, 'bg-[#7048c6]', 'text-[#7048c6]'],
+  reach: [Users],
+  watch: [Timer],
+}
+
+// The four headline numbers
+function BigTile({ look, label, value, sub }) {
+  const [Icon, solid, text, soft] = looks[look]
   return (
-    <div className="rounded-ui border border-line bg-page px-3 py-2.5">
-      <p className={clsx('text-xl font-extrabold', tone)}>{value}</p>
-      <p className="text-[11px] text-muted">{label}</p>
-      {sub && <p className="mt-0.5 text-[10px] text-muted/80">{sub}</p>}
+    <div className={clsx('rounded-2xl border p-4', soft)}>
+      <div className="flex items-center gap-2.5">
+        <span className={clsx('flex size-9 shrink-0 items-center justify-center rounded-xl text-white', solid)}><Icon size={19} strokeWidth={2.4} aria-hidden /></span>
+        <p className="text-sm font-bold leading-tight">{label}</p>
+      </div>
+      <p className={clsx('mt-3 break-words text-4xl font-extrabold leading-none tracking-tight tabular-nums', value === '—' ? 'text-muted' : text)}>{value}</p>
+      {sub && <p className="mt-2 text-xs text-muted">{sub}</p>}
+    </div>
+  )
+}
+
+// One kind of engagement; the bar is its part of all engagements
+function PartTile({ look, label, count, total, sub }) {
+  const [Icon, solid, text] = looks[look]
+  const part = count && total ? Math.round((count / total) * 100) : 0
+  return (
+    <div className="rounded-2xl border border-line bg-page p-4">
+      <div className="flex items-center gap-3">
+        <Icon size={26} strokeWidth={2.4} className={clsx('shrink-0', count == null ? 'text-muted/50' : text)} aria-hidden />
+        <p className={clsx('text-3xl font-extrabold leading-none tabular-nums', count == null && 'text-muted')}>{fmt(count)}</p>
+      </div>
+      <p className="mt-2 flex justify-between gap-2 text-sm"><span className="font-bold">{label}</span>{count != null && <span className="text-muted">{part}%</span>}</p>
+      {count != null && <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-hover"><span className={clsx('block h-full rounded-full', solid)} style={{ width: `${part}%` }} /></span>}
+      {sub && <p className="mt-1.5 text-xs text-muted">{sub}</p>}
     </div>
   )
 }
@@ -45,15 +88,15 @@ function Engagement({ eng }) {
     <>
       <Card>
         <CardHeader title="Engagement overview" note={`${n} channel${n === 1 ? '' : 's'}, totals since posting`} />
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <Tile label="Views" value={fmt(eng.views)} sub="all channels added up" />
-          <Tile label="Engagements" value={fmt(eng.interactions)} sub="likes, comments, shares, saves" />
-          <Tile label="Engagement rate" value={pctText(eng.rate)} tone="text-good" sub="engagements per 100 views" />
-          <Tile label="Clicks" value={fmt(eng.clicks)} sub={eng.clicks == null ? 'not given for these channels' : onlyFrom(eng.from.clicks, n)} />
-          <Tile label="Likes" value={fmt(eng.likes)} />
-          <Tile label="Comments" value={fmt(eng.comments)} />
-          <Tile label="Shares" value={fmt(eng.shares)} />
-          <Tile label="Saves" value={fmt(eng.saves)} sub={eng.saves == null ? 'not given for these channels' : onlyFrom(eng.from.saves, n)} />
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <BigTile look="views" label="Views" value={fmt(eng.views)} sub="all channels added up" />
+          <BigTile look="engagements" label="Engagements" value={fmt(eng.interactions)} sub="everything in the row below" />
+          <BigTile look="rate" label="Engagement rate" value={pctText(eng.rate)} sub="engagements per 100 views" />
+          <BigTile look="clicks" label="Clicks" value={fmt(eng.clicks)} sub={eng.clicks == null ? 'not given for these channels' : onlyFrom(eng.from.clicks, n)} />
+          <PartTile look="likes" label="Likes" count={eng.likes} total={eng.interactions} />
+          <PartTile look="comments" label="Comments" count={eng.comments} total={eng.interactions} />
+          <PartTile look="shares" label="Shares" count={eng.shares} total={eng.interactions} />
+          <PartTile look="saves" label="Saves" count={eng.saves} total={eng.interactions} sub={eng.saves == null ? 'not given for these channels' : onlyFrom(eng.from.saves, n)} />
         </div>
         <div className="mt-5">
           <div className="mb-1 flex items-center justify-between text-xs">
@@ -79,20 +122,23 @@ function Engagement({ eng }) {
       <Card>
         <CardHeader title="By channel" note={`Best: ${eng.best.name} at ${pctText(eng.best.rate)}`} />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] text-sm">
+          <table className="w-full min-w-[820px] text-sm">
             <thead className="font-mono text-[10px] uppercase tracking-wider text-muted">
               <tr>
                 <th className="py-2 text-left font-normal">Channel</th>
-                {cols.map(([h]) => <th key={h} className="py-2 text-right font-normal">{h}</th>)}
-                <th className="py-2 text-right font-normal">Rate</th>
+                {cols.map(([h, k]) => {
+                  const [Icon, , text] = looks[k]
+                  return <th key={h} className="py-2 text-right font-normal"><span className="inline-flex items-center gap-1.5"><Icon size={15} strokeWidth={2.4} className={text} aria-hidden />{h}</span></th>
+                })}
+                <th className="py-2 text-right font-normal"><span className="inline-flex items-center gap-1.5"><Percent size={15} strokeWidth={2.4} className="text-good" aria-hidden />Rate</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {eng.channels.map((c) => (
                 <tr key={c.channel}>
                   <td className="py-2.5"><ChannelChip id={c.channel} showName /></td>
-                  {cols.map(([h, k]) => <td key={h} className="py-2.5 text-right">{cell(c, k)}</td>)}
-                  <td className={clsx('py-2.5 text-right font-bold', c === eng.best ? 'text-good' : '')}>{pctText(c.rate)}</td>
+                  {cols.map(([h, k]) => <td key={h} className="py-3 text-right text-base font-bold tabular-nums">{cell(c, k)}</td>)}
+                  <td className={clsx('py-3 text-right text-base font-extrabold tabular-nums', c === eng.best ? 'text-good' : '')}>{pctText(c.rate)}</td>
                 </tr>
               ))}
             </tbody>
@@ -106,8 +152,8 @@ function Engagement({ eng }) {
   )
 }
 
-// Panel for posts that are not live yet
-function StatusPanel({ post }) {
+// Panel for posts that are not live yet. `onPostNow`: given to admins on scheduled posts
+function StatusPanel({ post, onPostNow }) {
   const planner = `/planner?status=${encodeURIComponent(post.status)}`
   const rows = {
     Scheduled: [[CalendarClock, post.timing, `${dayLabel(post.date)} at ${post.time}, posted automatically`]],
@@ -124,6 +170,11 @@ function StatusPanel({ post }) {
           </li>
         ))}
       </ul>
+      {onPostNow && (
+        <button type="button" onClick={onPostNow} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-ui bg-brand px-4 py-2.5 text-sm font-bold text-on-brand transition hover:bg-brand-hover">
+          <Zap size={16} /> Post now
+        </button>
+      )}
       <p className="mt-4 text-xs text-muted">Engagement numbers appear here once the post is published.</p>
       <Link to={planner} className="mt-3 inline-block text-sm font-bold text-brand hover:underline">Open in Planner →</Link>
     </Card>
@@ -136,8 +187,17 @@ export default function PostDetail() {
   const def = statusBySlug[slug]
   const all = useCompanyPosts()
   const navigate = useNavigate()
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin')
+  const [postingId, setPostingId] = useState(null) // post whose "Post now" box is open
 
-  const list = useMemo(() => (def ? sortForStatus(all.filter((p) => p.status === def.status), def.status) : []), [all, def])
+  const { posts: serverPosts, removedPlanned } = useServerPosts()
+
+  // The same posts as the list, so Previous / Next never open one that isn't on it
+  const list = useMemo(() => {
+    if (!def) return []
+    const gone = plannedGone({ posts: serverPosts, removedPlanned })
+    return sortForStatus(all.filter((p) => p.status === def.status && (String(p.id) === postId || !gone.has(plannedKey(p)))), def.status)
+  }, [all, def, serverPosts, removedPlanned, postId])
   const index = list.findIndex((p) => String(p.id) === postId)
   const post = index >= 0 ? enrich(list[index]) : null
   const prev = list[index - 1]
@@ -147,27 +207,33 @@ export default function PostDetail() {
   // ← and → keys move between posts, Esc goes back to the list
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target?.closest?.('input, textarea, select')) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return // browser shortcuts, e.g. Cmd + ← for Back
+      if (e.key === 'Escape' && document.querySelector('[aria-expanded="true"]')) return // closes the open menu
+      if (e.target?.closest?.('input, textarea, select') || document.querySelector('[role="dialog"]')) return
       if (e.key === 'ArrowLeft' && prev) navigate(`${back}/${prev.id}`)
       if (e.key === 'ArrowRight' && next) navigate(`${back}/${next.id}`)
       if (e.key === 'Escape') navigate(back)
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Capture: runs before an open dialog closes itself on Esc
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [prev, next, back, navigate])
 
   // The post changed status (approved, sent back...): follow it to its new list
   const moved = !post && all.find((p) => String(p.id) === postId)
   if (moved) return <Navigate to={`/posts/${slugFor(moved.status)}/${moved.id}`} replace />
+  // Already on the way to another page (a notification about another company's post)
+  if (!post && !window.location.pathname.endsWith(`/${postId}`)) return null
   // Unknown post (e.g. company switched): go back to the list
   if (!def || !post) return <Navigate to={def ? back : '/'} replace />
   const showApproval = post.status === 'Draft' || post.decision
+  const live = post.decision?.live // sent with "Post now"
   const theme = themeById[post.theme]
   const navBtn = 'flex items-center gap-1.5 rounded-ui border border-line px-3 py-2 text-sm font-semibold transition hover:border-brand'
 
   return (
-    <div className="space-y-5 px-8 pb-10 pt-6">
-      <Breadcrumbs trail={[['Dashboard', '/'], ['Posts', '/posts'], [`${def.status} posts`, back], [post.title, null]]} />
+    <div className="space-y-5 px-4 pb-10 pt-6 md:px-8">
+      <Breadcrumbs trail={[['Dashboard', '/'], ['Content calendar', '/posts'], [def.status, back], [post.title, null]]} />
 
       {/* Navigation bar */}
       <div className="flex flex-wrap items-center gap-2">
@@ -199,24 +265,27 @@ export default function PostDetail() {
         </p>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,380px)_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
         {/* Preview of the post */}
         <Card className="h-fit overflow-hidden p-0">
           <PostCover post={post} className="aspect-square" big />
           <div className="space-y-3 p-5">
-            <p className="text-sm leading-relaxed">{post.caption}</p>
+            <p className="whitespace-pre-line text-sm leading-relaxed">{live?.text || post.caption}</p>
             <div className="flex flex-wrap gap-1.5">{post.channels.map((c) => <ChannelChip key={c} id={c} showName />)}</div>
-            <p className="text-[11px] text-muted">Picture and caption are placeholders until posts store their real image and text.</p>
+            <p className="text-[11px] text-muted">{live ? 'The text is what was posted. The picture is a placeholder and was not sent.' : 'Picture and caption are placeholders until posts store their real image and text.'}</p>
           </div>
         </Card>
 
         <div className="space-y-5">
-          {showApproval && <ApprovalPanel post={post} />}
-          {post.eng ? <Engagement eng={post.eng} /> : <StatusPanel post={post} />}
-          {post.eng && <SampleNote>Sample numbers, limited to what each platform’s API really gives. They fill in with real data once the accounts are connected.</SampleNote>}
+          {showApproval && <ApprovalPanel key={post.id} post={post} />}
+          {live ? <LivePanel live={live} /> : post.eng ? <Engagement eng={post.eng} /> : (
+            <StatusPanel post={post} onPostNow={isAdmin && post.status === 'Scheduled' ? () => setPostingId(post.id) : undefined} />
+          )}
+          {DEMO && post.eng && !live && <SampleNote>Sample numbers, limited to what each platform’s API really gives. They fill in with real data once the accounts are connected.</SampleNote>}
           <p className="text-xs text-muted">Tip: use the ← and → keys to move between posts, and Esc to go back to the list.</p>
         </div>
       </div>
+      {postingId === post.id && post.status === 'Scheduled' && <PostNowDialog post={post} onClose={() => setPostingId(null)} />}
     </div>
   )
 }

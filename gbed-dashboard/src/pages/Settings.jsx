@@ -1,17 +1,21 @@
 import clsx from 'clsx'
-import { ClipboardCheck, Lock, PlugZap, ShieldCheck, Users } from 'lucide-react'
-import { useState } from 'react'
+import { AlertCircle, ClipboardCheck, Database, Lock, PlugZap, ShieldCheck, Users } from 'lucide-react'
+import { useEffect } from 'react'
 import Integrations from '../components/settings/Integrations'
+import PeoplePanel from '../components/settings/PeoplePanel'
 import PageHeader from '../components/ui/PageHeader'
+import SelectMenu from '../components/ui/SelectMenu'
 import { groupCompanies } from '../config/companies'
+import { DEMO, setDemoData } from '../config/demo'
 import { navItems } from '../config/navigation'
-import { users } from '../data/users'
+import { useDirectoryStore } from '../store/directoryStore'
 import { useApprovalStore } from '../store/approvalStore'
 import { usePermissionStore } from '../store/permissionStore'
+import usePageState from '../hooks/usePageState'
 
 const roles = [
   { id: 'admin', name: 'Admin', who: 'Shreyash Sir', color: 'var(--brand)', description: 'Tracks the whole dashboard. Can open every page and change who sees what.' },
-  { id: 'team', name: 'GBED Team', who: 'GBED team members', color: 'var(--info)', description: 'Works on research, posts and the planner. Sees only the pages the admin allows.' },
+  { id: 'team', name: 'Employee', who: 'Everyone else', color: 'var(--info)', description: 'Works on research, posts and the planner. Sees only the pages the admin allows.' },
 ]
 
 const tabs = [
@@ -19,11 +23,12 @@ const tabs = [
   { id: 'users', label: 'Users', icon: Users },
   { id: 'approvers', label: 'Approvers', icon: ClipboardCheck },
   { id: 'integrations', label: 'Integrations', icon: PlugZap },
+  { id: 'demo', label: 'Demo data', icon: Database },
 ]
 
-const panels = { roles: Roles, users: UsersTable, approvers: Approvers, integrations: Integrations }
+const panels = { roles: Roles, users: PeoplePanel, approvers: Approvers, integrations: Integrations, demo: DemoData }
 
-function Toggle({ on, disabled, onClick, label }) {
+export function Toggle({ on, disabled, onClick, label }) {
   return (
     <button
       type="button"
@@ -43,11 +48,13 @@ function Toggle({ on, disabled, onClick, label }) {
 }
 
 function Roles() {
-  const [selected, setSelected] = useState('team')
-  const { can, toggle } = usePermissionStore()
-  usePermissionStore((s) => s.permissions) // re-render on change
+  const [selected, setSelected] = usePageState('settings.role', 'team', (v) => roles.some((r) => r.id === v))
+  const { can, toggleRole, people, status, error } = usePermissionStore()
+  usePermissionStore((s) => s.access) // re-render on change
   const role = roles.find((r) => r.id === selected)
   const count = (id) => navItems.filter((i) => can(id, i.key)).length
+  const active = people.filter((u) => u.status === 'active')
+  const exceptions = Object.keys(usePermissionStore((s) => s.access.users)).length
 
   return (
     <div className="space-y-4">
@@ -65,7 +72,7 @@ function Roles() {
             <p className="mt-3 flex gap-1.5">
               <span className="rounded-md bg-hover px-1.5 py-0.5 text-[11px] font-bold text-muted">{count(r.id)} of {navItems.length} pages</span>
               <span className="rounded-md bg-hover px-1.5 py-0.5 text-[11px] font-bold text-muted">
-                {users.filter((u) => u.role === r.id).length} {users.filter((u) => u.role === r.id).length === 1 ? 'user' : 'users'}
+                {active.filter((u) => u.role === r.id).length} {active.filter((u) => u.role === r.id).length === 1 ? 'user' : 'users'}
               </span>
             </p>
           </button>
@@ -75,8 +82,11 @@ function Roles() {
       <section className="rounded-2xl border border-line bg-card p-5">
         <h3 className="font-bold">What {role.name} can open</h3>
         <p className="mb-4 text-xs text-muted">
-          {role.id === 'admin' ? 'Admin always has full access. This can’t be changed.' : 'Turn pages on or off. Changes apply right away.'}
+          {role.id === 'admin'
+            ? 'Admin always has full access. This can’t be changed.'
+            : `What this role can open by default, and what new members get.${exceptions ? ` ${exceptions} ${exceptions === 1 ? 'person has' : 'people have'} their own exceptions — see Users.` : ' To give one person more or less, use Users.'}`}
         </p>
+        {error && <p role="alert" className="mb-3 flex items-center gap-2 rounded-ui bg-danger-bg px-3 py-2 text-sm text-danger"><AlertCircle size={15} /> {error}</p>}
         <ul className="divide-y divide-line">
           {navItems.map(({ key, label, icon: Icon, adminOnly }) => {
             const locked = role.id === 'admin' || adminOnly
@@ -89,8 +99,8 @@ function Roles() {
                 </span>
                 <Toggle
                   on={can(role.id, key)}
-                  disabled={locked}
-                  onClick={() => toggle(role.id, key)}
+                  disabled={locked || status !== 'ready'}
+                  onClick={() => toggleRole(role.id, key)}
                   label={`${label} for ${role.name}`}
                 />
               </li>
@@ -102,66 +112,32 @@ function Roles() {
   )
 }
 
-function UsersTable() {
-  return (
-    <section className="overflow-hidden rounded-2xl border border-line bg-card">
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead>
-            <tr className="text-left font-mono text-[10px] uppercase tracking-wider text-muted">
-              <th className="px-5 py-3 font-normal">Name</th>
-              <th className="px-3 py-3 font-normal">Email</th>
-              <th className="px-3 py-3 font-normal">Role</th>
-              <th className="px-5 py-3 font-normal">Department</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td className="px-5 py-3">
-                  <span className="flex items-center gap-2.5 font-semibold">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-hover text-xs font-bold">{u.name[0]}</span>
-                    {u.name}
-                  </span>
-                </td>
-                <td className="px-3 py-3"><span className="rounded-md border border-line bg-page px-2 py-0.5 text-xs">{u.email}</span></td>
-                <td className="px-3 py-3"><span className="rounded-md bg-hover px-2 py-0.5 text-xs">{roles.find((r) => r.id === u.role)?.name}</span></td>
-                <td className="px-5 py-3 text-xs">{u.department}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
 // Who approves posts for each group company. They get the notification when a
 // post is sent for approval, and it waits in their Approvals page.
 function Approvers() {
-  const { approvers, setApprover, resetDemo, changes } = useApprovalStore()
+  const { approverFor, setApprover, resetDemo, changes } = useApprovalStore()
+  const users = useDirectoryStore((s) => s.people)
   const decided = Object.keys(changes).length
   return (
     <div className="space-y-4">
       <section className="overflow-hidden rounded-2xl border border-line bg-card">
         <div className="border-b border-line px-5 py-4">
           <p className="font-bold">Post approvers</p>
-          <p className="mt-0.5 text-xs text-muted">When someone sends a post for approval, this person gets a notification in the bell and sees it on their Approvals page. Admins can always approve too.</p>
+          <p className="mt-0.5 text-xs text-muted">When someone sends a post for approval, this person gets a notification in the bell and sees it on their Content Manager page. Admins can always approve too.</p>
         </div>
         <div className="divide-y divide-line">
           {groupCompanies.map((c) => (
-            <label key={c.id} className="flex items-center gap-3 px-5 py-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-hover font-mono text-[10px] font-bold">{c.short}</span>
+            <div key={c.id} className="flex items-center gap-3 px-5 py-3">
+              <span className="flex h-7 min-w-12 items-center justify-center rounded-md bg-hover px-1.5 font-mono text-[10px] font-bold">{c.short}</span>
               <span className="flex-1 text-sm font-semibold">{c.name}</span>
-              <select
-                value={approvers[c.id]}
-                onChange={(e) => setApprover(c.id, e.target.value)}
-                aria-label={`Approver for ${c.name}`}
-                className="w-56 rounded-ui border border-line bg-page px-3 py-2 text-sm outline-none focus:border-brand"
-              >
-                {users.map((u) => <option key={u.id} value={u.email}>{u.name} · {u.department}</option>)}
-              </select>
-            </label>
+              <SelectMenu
+                value={approverFor(c.id)}
+                options={users.map((u) => ({ value: u.email, label: `${u.name} · ${u.department}` }))}
+                onChange={(v) => setApprover(c.id, v)}
+                ariaLabel={`Approver for ${c.name}`}
+                className="w-56"
+              />
+            </div>
           ))}
         </div>
       </section>
@@ -175,13 +151,60 @@ function Approvers() {
   )
 }
 
+// Demo data on/off (config/demo.js). Off by default, so every page shows only
+// real data; on adds a small sample set for trying the pages out.
+const demoContents = [
+  ['Posts', '25 sample posts: 13 for Patel Infrastructure, 4 each for Patel Bridge Nirman, Patel Concretech and VG Patel Foundation'],
+  ['Dashboard', 'Followers, views and engagement worked out from those posts'],
+  ['AI Poster', '7 sample drafts'],
+  ['Media Collector', '8 sample site photos'],
+  ['Audit', '10 findings and 11 passed checks'],
+  ['AI Researcher', 'Competitor posts and 3 positioning ideas'],
+  ['Notifications', '3 sample messages in the bell'],
+]
+
+function DemoData() {
+  return (
+    <div className="space-y-4">
+      <section className="overflow-hidden rounded-2xl border border-line bg-card">
+        <div className="flex items-start gap-4 border-b border-line px-5 py-4">
+          <div className="flex-1">
+            <p className="font-bold">Show demo data</p>
+            <p className="mt-0.5 text-xs text-muted">
+              {DEMO
+                ? 'On: pages show sample data next to your real data. Sample numbers are made up.'
+                : 'Off: pages show only real data, so an empty page means nothing real is there yet.'}
+              {' '}Saved in this browser. Changing it reloads the page.
+            </p>
+          </div>
+          <Toggle on={DEMO} onClick={() => setDemoData(!DEMO)} label="Show demo data" />
+        </div>
+        <div className="px-5 py-4">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">What it adds</p>
+          <ul className="space-y-1.5 text-sm">
+            {demoContents.map(([what, detail]) => (
+              <li key={what}><span className="font-semibold">{what}:</span> <span className="text-muted">{detail}</span></li>
+            ))}
+          </ul>
+        </div>
+      </section>
+      <p className="text-xs text-muted">
+        Never touched: posts in Auto-post, files you upload, drafts you save, AI-planned posts, people and access settings.
+      </p>
+    </div>
+  )
+}
+
 // Settings: RBAC control. Admin only.
 export default function Settings() {
-  const [tab, setTab] = useState('roles')
+  const [tab, setTab] = usePageState('settings.tab', 'roles', (v) => tabs.some((t) => t.id === v))
   const Panel = panels[tab]
+  const load = usePermissionStore((s) => s.load)
+  const waiting = usePermissionStore((s) => s.people.filter((p) => p.status === 'pending').length)
+  useEffect(() => { load() }, [load])
   return (
     <>
-      <PageHeader title="Settings &" strong="access" subtitle="Roles, people and connections. Decide which pages the GBED team can open." />
+      <PageHeader title="Settings &" strong="access" subtitle="Roles, people and connections. Add people, reset passwords and decide who can open which page." />
       <div className="flex flex-col gap-4 p-4 md:flex-row md:p-6">
         <nav className="h-fit shrink-0 rounded-2xl border border-line bg-card p-1.5 md:w-48">
           {tabs.map(({ id, label, icon: Icon }) => (
@@ -193,6 +216,7 @@ export default function Settings() {
                 tab === id ? 'bg-hover font-bold' : 'text-muted hover:text-text')}
             >
               <Icon size={15} /> {label}
+              {id === 'users' && waiting > 0 && <span className="ml-auto rounded-full bg-brand px-1.5 text-[11px] font-bold text-on-brand">{waiting}</span>}
             </button>
           ))}
         </nav>

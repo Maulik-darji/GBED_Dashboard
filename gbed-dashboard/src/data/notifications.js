@@ -1,10 +1,9 @@
-// Demo notifications for the sidebar bell.
-export const notifications = [
-  { title: '3 drafts waiting for your review', time: '10 min ago', unread: true },
-  { title: 'Neha Patel uploaded 6 photos to Media Collector', time: '2 h ago', unread: true },
-  { title: 'Critical audit finding: fire extinguishers, Tower B', time: '3 h ago', unread: true },
-  { title: 'AI Researcher found 4 new competitor posts', time: 'Today, 9:00 AM', unread: false },
-  { title: 'Tower B topping-out post was approved', time: 'Yesterday', unread: false },
-  { title: 'LinkedIn post reached 12k people', time: 'Yesterday', unread: false },
-  { title: 'Weekly report is ready', time: 'Mon', unread: false },
-]
+// SAMPLE notifications for the sidebar bell, only with demo data on.
+// Real ones (approval requests, decisions, reminders) come from useApprovals.js.
+import { demoOnly } from '../config/demo'
+
+export const notifications = demoOnly([
+  { title: 'Ring road flyover post went out on 3 platforms', time: '1 h ago', unread: true },
+  { title: '4 new site photos are waiting in Media Collector', time: 'Today, 10:15 AM', unread: true },
+  { title: 'Monthly summary for November is ready', time: 'Mon', unread: false },
+])

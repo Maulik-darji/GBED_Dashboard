@@ -47,7 +47,9 @@ export async function exchangeCode(code, verifier) {
   const data = await res.json()
   const email = String(data?.user?.email || '').toLowerCase()
   const confirmed = Boolean(data?.user?.email_confirmed_at || data?.user?.confirmed_at)
-  return { email, confirmed }
+  const meta = data?.user?.user_metadata || {}
+  const name = String(meta.full_name || meta.name || '').slice(0, 80)
+  return { email, confirmed, name }
 }
 
 export const domainAllowed = (email) => config.entra.allowedDomains.includes(email.split('@')[1] || '')

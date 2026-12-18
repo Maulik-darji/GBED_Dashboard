@@ -7,6 +7,8 @@ import AiPlanDialog from '../components/planner/AiPlanDialog'
 import { ChannelChip, StatusBadge } from '../components/ui/Chip'
 import PageHeader from '../components/ui/PageHeader'
 import SampleNote from '../components/ui/SampleNote'
+import SelectMenu from '../components/ui/SelectMenu'
+import { DEMO } from '../config/demo'
 import { channels } from '../config/platforms'
 import { applyChanges, useApprovalStore } from '../store/approvalStore'
 import { uploadCycle as demoCycle, statuses, themeById, themes } from '../data/planner'
@@ -15,6 +17,7 @@ import { useCompanyStore } from '../store/companyStore'
 import { usePlannerStore } from '../store/plannerStore'
 import { statusLabel } from '../services/postInsights'
 import { dayLabel, todayISO } from '../utils/date'
+import usePageState from '../hooks/usePageState'
 
 // Today and later first (soonest at top), then past posts (most recent first).
 function byUpcomingFirst(a, b) {
@@ -28,8 +31,8 @@ function byUpcomingFirst(a, b) {
 
 // Planner: list of themes, which channels to upload to, and the upload cycle.
 export default function Planner() {
-  const [theme, setTheme] = useState('all')
-  const [channel, setChannel] = useState('all')
+  const [theme, setTheme] = usePageState('planner.theme', 'all', (v) => typeof v === 'string')
+  const [channel, setChannel] = usePageState('planner.channel', 'all', (v) => typeof v === 'string')
   // Home's number cards link here with ?status=Published etc.
   const [params] = useSearchParams()
   const [status, setStatus] = useState(() => (statuses.includes(params.get('status')) ? params.get('status') : 'all'))
@@ -71,7 +74,7 @@ export default function Planner() {
       />
 
       <div className="space-y-6 p-4 md:p-6">
-        <SampleNote>Sample schedule. Posts are not uploaded to any channel yet. “Plan with AI” uses simple rules for now, not a real AI model.</SampleNote>
+        <SampleNote>{DEMO ? 'Sample posts are shown because demo data is on (Settings → Demo data). ' : ''}Posts here are a plan: they are not uploaded to any channel. “Plan with AI” writes the post ideas with AI; channels and times follow simple rules.</SampleNote>
 
         {notice && (
           <p className="flex items-center justify-between rounded-ui border border-good/40 bg-good/10 px-3 py-2 text-sm font-semibold text-good">
@@ -105,7 +108,7 @@ export default function Planner() {
                 <p className="font-bold">{t.name}</p>
                 <p className="mt-1 text-xs text-muted">{t.description}</p>
                 <p className="mt-3 inline-block rounded-md bg-hover px-1.5 py-0.5 text-[11px] font-bold text-muted">
-                  {uploadCycle.filter((r) => r.theme === t.id).length} planned · {t.posts} all time
+                  {uploadCycle.filter((r) => r.theme === t.id).length} planned
                 </p>
               </button>
             ))}
@@ -137,10 +140,13 @@ export default function Planner() {
                 </button>
               )}
             </h2>
-            <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-ui border border-line bg-page px-3 py-2 text-sm">
-              <option value="all">Every status</option>
-              {statuses.map((s) => <option key={s}>{s}</option>)}
-            </select>
+            <SelectMenu
+              value={status}
+              options={[{ value: 'all', label: 'Every status' }, ...statuses.map((s) => ({ value: s, label: s }))]}
+              onChange={setStatus}
+              ariaLabel="Status"
+              className="w-44"
+            />
           </div>
 
           <div className="overflow-x-auto">

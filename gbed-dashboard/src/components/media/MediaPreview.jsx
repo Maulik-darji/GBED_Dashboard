@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { categories, categoryById, OTHER } from '../../services/categorise'
 import { useMediaStore } from '../../store/mediaStore'
 import Modal from '../ui/Modal'
+import SelectMenu from '../ui/SelectMenu'
 import { formatBytes } from '../../utils/format'
 
 // Large view of one file, with its details. The category can be corrected here.
@@ -31,23 +32,23 @@ export default function MediaPreview({ item, onClose }) {
         </div>
 
         <div className="space-y-5 p-6">
-          <label className="block">
+          <div>
             <span className="mb-1.5 flex items-center justify-between text-xs font-semibold text-muted">
               AI category
               <span>{Math.round(item.confidence * 100)}% sure</span>
             </span>
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: cat.color }} />
-              <select
+              <SelectMenu
                 value={item.category}
-                onChange={(e) => update(item.id, { category: e.target.value, confidence: 1 })}
-                className="w-full rounded-ui border border-line bg-page px-3 py-2 text-sm"
-              >
-                {[...categories, OTHER].map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+                options={[...categories, OTHER].map((c) => ({ value: c.id, label: c.name }))}
+                onChange={(v) => update(item.id, { category: v, confidence: 1 })}
+                ariaLabel="AI category"
+                className="w-full"
+              />
             </div>
             <span className="mt-1 block text-[11px] text-muted">Wrong? Pick the right one and it’s saved.</span>
-          </label>
+          </div>
 
           <div className="flex flex-wrap gap-1.5">
             {item.tags.map((t) => (

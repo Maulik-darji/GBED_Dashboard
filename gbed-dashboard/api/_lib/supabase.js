@@ -12,7 +12,7 @@ import { config } from './config.js'
 
 export const dbReady = () => Boolean(config.supabase.url && config.supabase.serviceRoleKey)
 
-export async function db(table, { method = 'GET', query = {}, body } = {}) {
+export async function db(table, { method = 'GET', query = {}, body, upsert = false } = {}) {
   if (!dbReady()) throw new Error('Database is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).')
   if (!/^[a-z_][a-z0-9_]{0,62}$/.test(table)) throw new Error('Bad table name')
 
@@ -23,9 +23,11 @@ export async function db(table, { method = 'GET', query = {}, body } = {}) {
     method,
     headers: {
       apikey: config.supabase.serviceRoleKey,
-      Authorization: `Bearer ${config.supabase.serviceRoleKey}`,
+      // New secret keys (sb_secret_…) go in apikey only; the legacy
+      // service_role key is a JWT and is also sent as the bearer token.
+      ...(config.supabase.serviceRoleKey.startsWith('sb_') ? {} : { Authorization: `Bearer ${config.supabase.serviceRoleKey}` }),
       'Content-Type': 'application/json',
-      Prefer: 'return=representation',
+      Prefer: upsert ? 'return=representation,resolution=merge-duplicates' : 'return=representation',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(10000),

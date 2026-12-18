@@ -1,13 +1,12 @@
 import clsx from 'clsx'
 import { ArrowLeft } from 'lucide-react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 // Goes back to the page you came from. If this page was opened directly
 // (a fresh tab or a bookmark), it goes to `fallback` instead.
 export default function BackButton({ fallback = '/', label, className }) {
   const navigate = useNavigate()
-  const location = useLocation()
-  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(fallback))
+  const goBack = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(fallback))
   return (
     <button
       type="button"

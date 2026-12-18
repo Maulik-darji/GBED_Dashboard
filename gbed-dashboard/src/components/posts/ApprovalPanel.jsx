@@ -1,12 +1,12 @@
 import clsx from 'clsx'
 import { BellRing, CalendarClock, CheckCircle2, MessageSquareText, RotateCcw, Send, UserCheck, XCircle } from 'lucide-react'
 import { useState } from 'react'
-import { users } from '../../data/users'
+import { useDirectoryStore } from '../../store/directoryStore'
 import { useCanApprove } from '../../hooks/useApprovals'
 import { authorFor, isWaiting } from '../../services/postInsights'
 import { useApprovalStore } from '../../store/approvalStore'
 import { useAuthStore } from '../../store/authStore'
-import { dayLabel, timeAgo, timeLabel } from '../../utils/date'
+import { dayLabel, timeAgo, timeLabel, todayISO } from '../../utils/date'
 import { Card, CardHeader } from '../ui/Card'
 import { DateTimePicker } from '../ui/DateTimePicker'
 import Modal from '../ui/Modal'
@@ -101,6 +101,7 @@ const kinds = {
   changes: [XCircle, 'text-danger', 'asked for changes'],
   feedback: [MessageSquareText, 'text-muted', 'added feedback'],
   approved: [CheckCircle2, 'text-good', 'approved it'],
+  posted: [Send, 'text-good', 'posted it'],
   rescheduled: [CalendarClock, 'text-muted', 'changed the posting time'],
 }
 
@@ -129,10 +130,12 @@ function Thread({ items }) {
 export default function ApprovalPanel({ post }) {
   const user = useAuthStore((s) => s.user)
   const { approverFor, approve, submit, remind, addFeedback, reschedule, events, threads } = useApprovalStore()
+  const users = useDirectoryStore((s) => s.people)
   const canApprove = useCanApprove()(post)
   const [rejecting, setRejecting] = useState(false)
   const [message, setMessage] = useState('')
   const [text, setText] = useState('')
+  const [late, setLate] = useState(false) // picked a time that has passed
 
   const author = authorFor(post)
   const approver = users.find((u) => u.email === approverFor(post.company))
@@ -170,8 +173,9 @@ export default function ApprovalPanel({ post }) {
 
       {editable && (
         <div className="mt-4">
-          <DateTimePicker label="Goes out on" date={post.date} time={post.time}
-            onChange={(when) => { if (when.date === post.date && when.time === post.time) return; reschedule(post, user, when, other?.email !== user?.email ? other?.email : null); setMessage('Posting time updated.') }} />
+          <DateTimePicker label="Goes out on" date={post.date} time={post.time} min={todayISO()}
+            onChange={(when) => { if (when.date === post.date && when.time === post.time) return; const passed = new Date(`${when.date}T${when.time}`) < new Date(); setLate(passed); if (passed) return; reschedule(post, user, when, other?.email !== user?.email ? other?.email : null); setMessage('Posting time updated.') }} />
+          {late && <p role="alert" className="mt-1.5 text-sm text-danger">That time has already passed. Pick a later one.</p>}
         </div>
       )}
 
@@ -202,9 +206,9 @@ export default function ApprovalPanel({ post }) {
         </>
       )}
       {waiting && !canApprove && (
-        <button type="button" disabled={reminded} onClick={() => { remind(post, user, approver.email); setMessage(`Reminder sent to ${approver.name}.`) }}
+        <button type="button" disabled={reminded || !approver} onClick={() => { remind(post, user, approver.email); setMessage(`Reminder sent to ${approver.name}.`) }}
           className={clsx(btn, 'mt-4 w-full border border-line hover:border-brand disabled:opacity-50')}>
-          <BellRing size={16} /> {reminded ? 'Reminder sent' : `Remind ${approver?.name}`}
+          <BellRing size={16} /> {reminded ? 'Reminder sent' : `Remind ${approver?.name || 'the approver'}`}
         </button>
       )}
 
