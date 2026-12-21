@@ -2,12 +2,17 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "installCommand": "npm ci",
-  "buildCommand": "npm run build",
+  "buildCommand": "BASE_PATH=/ npm run build",
   "outputDirectory": "dist",
   "functions": {
     "api/**/*.js": { "memory": 1024, "maxDuration": 10 }
   },
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/api/auth/(.*)", "destination": "/api/auth?route=$1" },
+    { "source": "/api/ai/(.*)", "destination": "/api/ai?route=$1" },
+    { "source": "/api/social/linkedin/(.*)", "destination": "/api/social/linkedin?route=$1" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
