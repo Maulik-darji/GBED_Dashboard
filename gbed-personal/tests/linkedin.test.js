@@ -12,9 +12,9 @@ import {
 } from '../api/_lib/publishers/linkedinAuth.js'
 import { resetRateLimits } from '../api/_lib/rateLimit.js'
 import { signToken } from '../api/_lib/session.js'
-import callbackRoute from '../api/social/linkedin/callback.js'
-import connectRoute from '../api/social/linkedin/connect.js'
-import disconnectRoute from '../api/social/linkedin/disconnect.js'
+import callbackRoute from '../api/_social/linkedin/callback.js'
+import connectRoute from '../api/_social/linkedin/connect.js'
+import disconnectRoute from '../api/_social/linkedin/disconnect.js'
 import { ORIGIN, call } from './helpers.js'
 
 const admin = findUser(TEST_USERS.admin.email)
