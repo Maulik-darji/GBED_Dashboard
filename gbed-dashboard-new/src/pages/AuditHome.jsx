@@ -8,8 +8,9 @@ import { Card, CardHeader } from '../components/ui/Card'
 import { ChannelChip, StatusBadge } from '../components/ui/Chip'
 import StatCard from '../components/ui/StatCard'
 import { toneVar } from '../components/ui/tones'
+import { DEMO } from '../config/demo'
 import { homeData } from '../data/home'
-import { auditStats } from '../services/homeStats'
+import { auditHistory, auditStats } from '../services/homeStats'
 import { useCompanyStore } from '../store/companyStore'
 import { daysBetween, todayISO } from '../utils/date'
 import { safeUrl } from '../utils/safeUrl'
@@ -45,11 +46,23 @@ export default function AuditHome() {
   const data = useMemo(() => {
     const today = todayISO()
     const stats = auditStats(company)
-    const kpis = stats.buckets.map((b, i) => ({ ...b, trend: base.kpis[i]?.trend || [] }))
+    const past = DEMO ? auditHistory(company, stats) : null
+    const kpis = stats.buckets.map((b, i) => ({ ...b, trend: past?.kpis[i] || [] }))
+    const more = past ? past.opened.at(-1) - past.opened.at(-2) : 0
+    const plural = (n) => `${n} new finding${n === 1 ? '' : 's'}`
     const severityRank = { Critical: 0, High: 1, Medium: 2, Low: 3 }
     return {
       ...base,
       kpis,
+      trend: {
+        ...base.trend,
+        ...(past && {
+          summary: `${plural(past.opened.at(-1))} this week`,
+          delta: more ? `${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than last week` : 'Same as last week',
+          deltaTone: more > 0 ? 'danger' : 'good',
+          data: base.trend.data.map((d, i) => ({ ...d, opened: past.opened[i], open: past.open[i], closed: past.closed[i] })),
+        }),
+      },
       breakdown: { ...base.breakdown, items: stats.breakdown, total: stats.total },
       upcoming: { title: 'Due soonest', items: stats.openItems.slice(0, 6).map((f) => ({ title: f.title, meta: `${dueText(f.due, today)} · ${f.audit}`, badge: f.severity })), empty: 'Nothing coming up.' },
       feed: {
@@ -66,7 +79,7 @@ export default function AuditHome() {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-brand">
-        <ArrowLeft size={14} /> Master Home
+        <ArrowLeft size={14} /> Patel Digital Dashboard
       </Link>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

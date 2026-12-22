@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { ChevronLeft, PencilLine, Plus, X } from 'lucide-react'
-import { useEffect } from 'react'
+import { ChevronLeft, Plus, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, NavLink } from 'react-router-dom'
 import logo from '../../assets/patel-logo-dark.png'
 import { navItems } from '../../config/navigation'
@@ -8,19 +9,23 @@ import { useApprovalQueue } from '../../hooks/useApprovals'
 import useMediaQuery from '../../hooks/useMediaQuery'
 import { useAuthStore } from '../../store/authStore'
 import { usePermissionStore } from '../../store/permissionStore'
-import { useSidebarLayout } from '../../store/sidebarLayoutStore'
-import ArrangeSidebar from './ArrangeSidebar'
+import { isFixed, stepped, useSidebarLayout } from '../../store/sidebarLayoutStore'
 import Notifications from './Notifications'
 import CompanySelector from './CompanySelector'
 import PlatformSelector from './PlatformSelector'
 import UserMenu from './UserMenu'
+import useHoldToMove from './useHoldToMove'
 
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile }) {
   const user = useAuthStore((s) => s.user)
   const canOpen = useAuthStore((s) => s.canOpen)
   useAuthStore((s) => s.user?.pages) // re-render when access changes
 
-  const { layout, editing, setEditing } = useSidebarLayout()
+  const asideRef = useRef(null)
+  const { layout: saved, setLayout } = useSidebarLayout()
+  // Press and hold an item, then drag it up or down
+  const { drag, ghostRef, start } = useHoldToMove({ layout: saved, asideRef, onDrop: setLayout })
+  const layout = drag?.layout ?? saved
   const approvalCount = useApprovalQueue().length
   // Admins: new accounts waiting for approval, shown next to Settings
   const isAdmin = user?.role === 'admin'
@@ -32,10 +37,9 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
     const t = setInterval(() => document.visibilityState === 'visible' && loadPeople(), 60_000)
     return () => clearInterval(t)
   }, [isAdmin, loadPeople])
-  // While rearranging, always show names so every part is easy to recognise
   // On phones the menu slides over the page at full width, so it always shows names
   const wide = useMediaQuery('(min-width: 1024px)')
-  const narrow = collapsed && !editing && wide
+  const narrow = collapsed && wide
   const pad = narrow ? 'px-4 lg:px-3' : 'px-4'
 
   // One part of the sidebar, as it normally looks. Null when the user may not see it.
@@ -101,14 +105,33 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
 
   const zone = (id) =>
     layout[id].map((part) => [part, renderPart(part, part === layout[id][0])]).filter(([, el]) => el)
+  // One item with what makes it movable. Alt + up / down does the same from the keyboard.
+  const row = ([part, el]) => isFixed(part) ? <div key={part}>{el}</div> : (
+    <div
+      key={part}
+      data-part={part}
+      onPointerDown={(e) => start(e, part)}
+      onDragStart={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+        e.preventDefault()
+        setLayout(stepped(saved, part, e.key === 'ArrowUp' ? -1 : 1, (p) => renderPart(p)))
+        requestAnimationFrame(() => asideRef.current?.querySelector(`[data-part="${part}"] :is(a, button)`)?.focus())
+      }}
+      className={clsx('select-none rounded-ui [-webkit-touch-callout:none]', drag?.part === part && 'bg-brand/10 outline-1 outline-dashed outline-brand/50 *:invisible')}
+    >
+      {el}
+    </div>
+  )
   const top = zone('top')
   const bottom = zone('bottom')
 
   return (
     <aside
+      ref={asideRef}
       className={clsx(
         'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line bg-sidebar py-4 transition-[width,transform] duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0',
-        editing ? 'w-[248px] lg:w-[248px]' : narrow ? 'w-[248px] lg:w-[72px]' : 'w-[248px] lg:w-[248px]',
+        narrow ? 'w-[248px] lg:w-[72px]' : 'w-[248px] lg:w-[248px]',
         mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
       )}
     >
@@ -137,40 +160,21 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onCloseMobile
         </button>
       </div>
 
-      {editing ? (
-        <ArrangeSidebar />
-      ) : (
-        <>
-          {top.length > 0 && (
-            <div className={clsx('mb-5 space-y-2', pad)}>
-              {top.map(([part, el]) => <div key={part}>{el}</div>)}
-            </div>
-          )}
+      {top.length > 0 && <div className={clsx('mb-5 space-y-2', pad)}>{top.map(row)}</div>}
 
-          {/* Menu: scrolls and takes the free space */}
-          <nav className={clsx('flex-1 space-y-1 overflow-y-auto overscroll-y-none', pad)}>
-            {zone('middle').map(([part, el]) => <div key={part}>{el}</div>)}
-            {/* Rearrange the sidebar (also in the account menu) */}
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              title={narrow ? 'Edit sidebar' : undefined}
-              className={clsx(
-                'mt-2 flex h-9 w-full items-center gap-2.5 rounded-ui border border-dashed border-line px-3 text-[13px] font-medium text-muted transition hover:border-brand hover:text-text',
-                narrow && 'lg:justify-center lg:px-0',
-              )}
-            >
-              <PencilLine size={15} />
-              <span className={clsx(narrow && 'lg:hidden')}>Edit sidebar</span>
-            </button>
-          </nav>
+      {/* Menu: scrolls and takes the free space */}
+      <nav className={clsx('flex-1 space-y-1 overflow-y-auto overscroll-y-none', pad)}>{zone('middle').map(row)}</nav>
 
-          {bottom.length > 0 && (
-            <div className={clsx('mt-3 space-y-1 border-t border-line pt-3', pad)}>
-              {bottom.map(([part, el]) => <div key={part}>{el}</div>)}
-            </div>
-          )}
-        </>
+      {bottom.length > 0 && <div className={clsx('mt-3 space-y-1 border-t border-line pt-3', pad)}>{bottom.map(row)}</div>}
+
+      {/* The item being moved, under the pointer */}
+      {drag && createPortal(
+        <div aria-hidden="true" className={clsx('fixed inset-0 z-50', drag.moved ? 'cursor-grabbing' : 'pointer-events-none')}>
+          <div ref={ghostRef} inert style={drag.box} className="pointer-events-none absolute rounded-ui bg-card shadow-xl ring-1 ring-brand/40">
+            {renderPart(drag.part)}
+          </div>
+        </div>,
+        document.body,
       )}
     </aside>
   )

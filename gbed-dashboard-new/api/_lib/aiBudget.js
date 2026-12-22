@@ -41,9 +41,13 @@ const PRICES = {
 // A model that is not listed counts as a very expensive one until it is added
 const UNKNOWN = [16, 80]
 
+// Haiku 5.5 costs five times as much for a prompt over 100,000 tokens
+const LONG_PROMPT = { 'claude-haiku-5-5': [100_000, [0.5, 2.5]] }
+
 /** What a request costs, in US dollars. */
 export function costOf(model, inputTokens, outputTokens) {
-  const [input, output] = Object.hasOwn(PRICES, model) ? PRICES[model] : UNKNOWN
+  const long = LONG_PROMPT[model]
+  const [input, output] = long && inputTokens > long[0] ? long[1] : Object.hasOwn(PRICES, model) ? PRICES[model] : UNKNOWN
   return (inputTokens * input + outputTokens * output) / 1e6
 }
 

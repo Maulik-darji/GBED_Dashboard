@@ -5,7 +5,7 @@ import Integrations from '../components/settings/Integrations'
 import PeoplePanel from '../components/settings/PeoplePanel'
 import PageHeader from '../components/ui/PageHeader'
 import SelectMenu from '../components/ui/SelectMenu'
-import { groupCompanies } from '../config/companies'
+import { menuCompanies } from '../config/companies'
 import { DEMO, setDemoData } from '../config/demo'
 import { navItems } from '../config/navigation'
 import { useDirectoryStore } from '../store/directoryStore'
@@ -126,7 +126,7 @@ function Approvers() {
           <p className="mt-0.5 text-xs text-muted">When someone sends a post for approval, this person gets a notification in the bell and sees it on their Content Manager page. Admins can always approve too.</p>
         </div>
         <div className="divide-y divide-line">
-          {groupCompanies.map((c) => (
+          {menuCompanies.map((c) => (
             <div key={c.id} className="flex items-center gap-3 px-5 py-3">
               <span className="flex h-7 min-w-12 items-center justify-center rounded-md bg-hover px-1.5 font-mono text-[10px] font-bold">{c.short}</span>
               <span className="flex-1 text-sm font-semibold">{c.name}</span>
@@ -154,13 +154,11 @@ function Approvers() {
 // Demo data on/off (config/demo.js). Off by default, so every page shows only
 // real data; on adds a small sample set for trying the pages out.
 const demoContents = [
-  ['Posts', '25 sample posts: 13 for Patel Infrastructure, 4 each for Patel Bridge Nirman, Patel Concretech and VG Patel Foundation'],
-  ['Dashboard', 'Followers, views and engagement worked out from those posts'],
-  ['AI Poster', '7 sample drafts'],
-  ['Media Collector', '8 sample site photos'],
-  ['Audit', '10 findings and 11 passed checks'],
-  ['AI Researcher', 'Competitor posts and 3 positioning ideas'],
-  ['Notifications', '3 sample messages in the bell'],
+  ['Posts', '53 sample posts: 13 for Patel Infrastructure and 4 for each of the other companies, Patel Group included'],
+  ['Dashboard', 'Followers, views and engagement worked out from those posts, for the company you pick. Patel Group adds them all up'],
+  ['Audit', 'Findings and passed checks for every company'],
+  ['AI Researcher', 'Competitors for every company, and their posts'],
+  ['Notifications', '2 sample messages in the bell'],
 ]
 
 function DemoData() {
@@ -189,7 +187,7 @@ function DemoData() {
         </div>
       </section>
       <p className="text-xs text-muted">
-        Never touched: posts in Auto-post, files you upload, drafts you save, AI-planned posts, people and access settings.
+        Never touched: posts in Auto-post, drafts you save, AI-planned posts, people and access settings.
       </p>
     </div>
   )

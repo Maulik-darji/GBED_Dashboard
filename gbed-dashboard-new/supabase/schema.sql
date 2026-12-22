@@ -51,6 +51,23 @@ create table if not exists public.posts (
   updated_at    timestamptz not null default now()
 );
 
+-- AI Poster chat history (api/_lib/chatStore.js). One row per chat; each person
+-- sees only their own. A chat is deleted 30 days after it was last used: the
+-- server removes old ones whenever chats are loaded, and the optional job at the
+-- end of this file does it every night too.
+create table if not exists public.poster_chats (
+  owner_email text not null check (owner_email = lower(owner_email)),
+  id          text not null check (char_length(id) <= 64),
+  title       text not null default '',
+  company     text not null default '',
+  chat        jsonb not null,
+  options     jsonb not null default '{}'::jsonb,
+  at          timestamptz not null default now(), -- when something was last said or written
+  updated_at  timestamptz not null default now(), -- when it was last saved: the 30 days count from here
+  primary key (owner_email, id)
+);
+create index if not exists poster_chats_updated_at on public.poster_chats (updated_at);
+
 create table if not exists public.audit_log (
   id          bigint generated always as identity primary key,
   actor_email text,
@@ -64,11 +81,18 @@ alter table public.team_members enable row level security;
 alter table public.posts        enable row level security;
 alter table public.audit_log    enable row level security;
 alter table public.app_settings enable row level security;
+alter table public.poster_chats enable row level security;
 
 -- Also stop the anon and authenticated roles from touching these tables at all
-revoke all on public.team_members, public.posts, public.audit_log, public.app_settings from anon, authenticated;
+revoke all on public.team_members, public.posts, public.audit_log, public.app_settings, public.poster_chats from anon, authenticated;
 
 -- Let the dashboard's server key (service_role / sb_secret_…) use them. Newer
 -- Supabase projects don't grant this by default ("permission denied for table").
-grant select, insert, update, delete on public.team_members, public.posts, public.audit_log, public.app_settings to service_role;
+grant select, insert, update, delete on public.team_members, public.posts, public.audit_log, public.app_settings, public.poster_chats to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- Optional: also delete chats older than 30 days every night at 03:00 UTC, even
+-- when nobody opens AI Poster. Needs the pg_cron extension (Supabase → Database
+-- → Extensions → pg_cron). Run once:
+--   select cron.schedule('poster-chats-30-days', '0 3 * * *',
+--     $$delete from public.poster_chats where updated_at < now() - interval '30 days'$$);

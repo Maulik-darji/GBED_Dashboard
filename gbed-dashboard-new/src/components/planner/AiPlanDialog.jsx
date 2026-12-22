@@ -269,7 +269,7 @@ export default function AiPlanDialog({ onClose, onAdd }) {
   const plan = async (slots, issues) => {
     setBusy(true)
     setProblems(issues)
-    const { posts: planned, aiError } = await generatePlan(slots, companyById[company].name)
+    const { posts: planned, aiError } = await generatePlan(slots, companyById[company].aiName || companyById[company].name)
     if (aiError) setProblems([...issues, `AI could not write the ideas (${aiError}) so the built-in idea bank was used.`])
     setPosts(planned)
     setBusy(false)

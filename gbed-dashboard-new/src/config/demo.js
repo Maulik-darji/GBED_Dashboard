@@ -1,8 +1,8 @@
 // Demo data switch for the dashboard (Settings → Demo data).
 //
 // OFF (the default): every page shows only real data: posts made in Auto-post,
-// files you upload, AI results. Empty pages mean nothing real exists yet.
-// ON: a small set of sample posts, numbers, drafts, media, audits and research
+// AI results. Empty pages mean nothing real exists yet.
+// ON: a small set of sample posts, numbers, drafts, audits and research
 // is added so the pages can be tried out.
 //
 // The choice is saved in this browser. Changing it reloads the page, because the

@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { DEMO } from '../config/demo'
+import { groupCompanies } from '../config/companies'
 import { defaultCompetitors } from '../data/competitors'
 import { useCompanyStore } from './companyStore'
 
@@ -7,8 +9,10 @@ const KEY = 'gbed-competitors-by-company'
 const OLD_KEY = 'gbed-competitors' // single list from before; becomes Patel Infrastructure's
 
 const EMPTY = []
-// Patel Infrastructure starts with the top-10 list; other companies start empty.
-const defaultFor = (companyId) => (companyId === 'pil' ? defaultCompetitors : EMPTY)
+// Patel Group and Patel Infrastructure start with the top-10 list; other companies start empty,
+// or with five of those ten when demo data is on (SAMPLE: a different five each).
+const demoLists = Object.fromEntries(groupCompanies.map((c, at) => [c.id, [0, 1, 2, 3, 4].map((n) => defaultCompetitors[(at + n * 3) % defaultCompetitors.length])]))
+const defaultFor = (companyId) => (['group', 'pil'].includes(companyId) ? defaultCompetitors : DEMO ? demoLists[companyId] || EMPTY : EMPTY)
 
 export const listFor = (byCompany, companyId) => byCompany[companyId] ?? defaultFor(companyId)
 

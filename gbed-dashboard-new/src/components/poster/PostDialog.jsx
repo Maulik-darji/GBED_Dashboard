@@ -1,9 +1,11 @@
+import clsx from 'clsx'
 import { Check, Copy, ExternalLink, Loader2, Send } from 'lucide-react'
 import { useState } from 'react'
-import { channelById } from '../../config/platforms'
+import { channels } from '../../config/platforms'
+import { textFor } from '../../services/posterDraft'
 import BrandLogo from '../ui/BrandLogo'
 import Modal from '../ui/Modal'
-import LinkedInPreview from './LinkedInPreview'
+import { PlatformPreview } from './PostPreviews'
 
 // Where to paste a post on the platforms we cannot post to directly yet
 const composeUrl = {
@@ -13,14 +15,23 @@ const composeUrl = {
   youtube: () => 'https://studio.youtube.com/',
 }
 
-// Admin only: read the post once more, then publish it.
-export default function PostDialog({ post, linkedin, onPublish, onReject, onClose }) {
+// What to do after the platform opens, when pasting the text is not enough
+const pasteHint = {
+  instagram: 'Copies the text and opens Instagram. Add your photo or video there.',
+  youtube: 'Copies the text and opens YouTube Studio. Add your video there.',
+  x: 'Opens X with the text filled in.',
+}
+
+// Admin only: read the post once more, then publish it. The platforms stand side
+// by side, each with its own text in full and its own button below it. A long text
+// scrolls inside its card, so the buttons stay in sight and in line.
+export default function PostDialog({ post, name, linkedin, onPublish, onReject, onClose }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [copied, setCopied] = useState('')
   const published = post.status === 'published'
-  const others = post.channels.filter((c) => c !== 'linkedin')
+  const shown = channels.filter((c) => post.channels.includes(c.id))
 
   const run = async (task) => {
     setBusy(true)
@@ -35,14 +46,35 @@ export default function PostDialog({ post, linkedin, onPublish, onReject, onClos
   }
 
   const copyAndOpen = (id) => {
-    navigator.clipboard?.writeText(post.text)
-    setCopied(id)
-    window.open(composeUrl[id](post.text), '_blank', 'noopener,noreferrer')
+    setError('')
+    // Said only once it is true; the page opens at once, or the browser would block it
+    const copying = navigator.clipboard?.writeText(textFor(post, id)) ?? Promise.reject(new Error('no clipboard'))
+    copying.then(() => setCopied(id), () => setError('The text could not be copied. Select it in the preview and copy it by hand.'))
+    window.open(composeUrl[id](textFor(post, id)), '_blank', 'noopener,noreferrer')
   }
 
+  const toLinkedIn = published ? (
+    <p className="my-auto flex flex-wrap items-center gap-2 text-sm font-semibold text-good">
+      <Check size={15} /> {post.testRun ? 'Test run: nothing was sent to LinkedIn.' : 'Posted to LinkedIn.'}
+      {post.url && <a href={post.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-brand hover:underline">View <ExternalLink size={13} /></a>}
+    </p>
+  ) : linkedin.ready || linkedin.testRun ? (
+    <>
+      <p className="text-xs text-muted">
+        {linkedin.testRun ? 'Test mode: nothing will be sent.' : <>Goes live at once, publicly, on <span className="font-semibold text-text">{linkedin.account || 'the connected account'}</span></>}
+      </p>
+      <button type="button" disabled={busy} onClick={() => run(onPublish)}
+        className="flex w-full items-center justify-center gap-2 rounded-ui bg-brand px-4 py-2 text-sm font-bold text-on-brand hover:bg-brand-hover disabled:opacity-60">
+        {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Post to LinkedIn now
+      </button>
+    </>
+  ) : (
+    <p className="my-auto text-xs text-warn">LinkedIn is not connected yet.</p>
+  )
+
   return (
-    <Modal title="Post to social media" onClose={onClose}>
-      <div className="space-y-4 px-6 py-5">
+    <Modal title="Post to social media" onClose={onClose} width={['max-w-md', 'max-w-[742px]', 'max-w-[1094px]'][shown.length - 1] || 'max-w-[1180px]'}>
+      <div className="space-y-4 px-6 py-4">
         {post.status === 'pending' && <p className="text-xs text-muted">Sent for approval by <span className="font-semibold text-text">{post.ownerName}</span></p>}
         {(post.sources?.length > 0 || post.mediaIdea) && (
           <div className="space-y-2 rounded-ui border border-line bg-page p-3 text-xs">
@@ -57,53 +89,29 @@ export default function PostDialog({ post, linkedin, onPublish, onReject, onClos
             )}
           </div>
         )}
-        {post.channels.includes('linkedin') ? (
-          <div>
-            <p className="mb-1.5 text-xs font-semibold text-muted">LinkedIn preview · in the feed, long posts are folded behind “…more”</p>
-            <LinkedInPreview text={post.text} author={linkedin.account} picture={linkedin.picture} headline={linkedin.headline} />
-          </div>
-        ) : (
-          <p className="whitespace-pre-wrap rounded-ui border border-line bg-page p-3 text-sm leading-relaxed">{post.text}</p>
-        )}
-
-        {post.channels.includes('linkedin') && (
-          <div className="rounded-ui border border-line p-3">
-            {published ? (
-              <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-good">
-                <Check size={15} /> {post.testRun ? 'Test run: nothing was sent to LinkedIn.' : 'Posted to LinkedIn.'}
-                {post.url && <a href={post.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-brand hover:underline">View <ExternalLink size={13} /></a>}
-              </p>
-            ) : linkedin.ready || linkedin.testRun ? (
-              <>
-                <p className="text-xs text-muted">
-                  {linkedin.testRun ? 'Test mode: nothing will be sent. ' : 'This goes live at once, publicly, on the LinkedIn account '}
-                  {!linkedin.testRun && <span className="font-semibold text-text">{linkedin.account || 'that is connected'}</span>}
-                </p>
-                <button type="button" disabled={busy} onClick={() => run(onPublish)}
-                  className="mt-2 flex items-center gap-2 rounded-ui bg-brand px-4 py-2.5 text-sm font-bold text-on-brand hover:bg-brand-hover disabled:opacity-60">
-                  {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />} Post to LinkedIn now
-                </button>
-              </>
-            ) : (
-              <p className="text-xs text-warn">LinkedIn is not connected yet.</p>
-            )}
-          </div>
-        )}
-
-        {others.length > 0 && (
-          <div>
-            <p className="mb-2 text-xs text-muted">Direct posting is not connected for these yet. The text is copied, then paste it on the platform.</p>
-            <div className="flex flex-wrap gap-2">
-              {others.map((id) => (
-                <button key={id} type="button" onClick={() => copyAndOpen(id)} className="flex items-center gap-2 rounded-ui border border-line px-3 py-2 text-sm font-semibold hover:bg-hover">
-                  <BrandLogo id={id} size={15} title={channelById[id].name} />
-                  {channelById[id].name}
-                  {copied === id ? <Check size={13} className="text-good" /> : <Copy size={13} />}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {error && <p role="alert" className="rounded-ui bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
+        <div role="group" aria-label="Platforms" tabIndex={0} className={clsx('flex snap-x items-stretch gap-3 overflow-x-auto overscroll-x-contain pb-2', shown.length === 1 && 'justify-center')}>
+          {shown.map((c) => (
+            <section key={c.id} aria-label={c.name} className="flex w-[340px] max-w-full shrink-0 snap-start flex-col gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-bold"><BrandLogo id={c.id} size={18} title={c.name} /> {c.name}</h3>
+              {/* Drawn at 85% of its size in the chat: smaller, with the same line breaks */}
+              <div tabIndex={0} className="max-h-[46vh] flex-1 overflow-y-auto overscroll-y-contain rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                <div style={{ zoom: 0.85 }}><PlatformPreview id={c.id} text={textFor(post, c.id)} name={name} linkedin={linkedin} full /></div>
+              </div>
+              {/* The same height on every card, so the buttons line up */}
+              <div className="flex min-h-[92px] flex-col justify-between gap-2 rounded-ui border border-line px-3 py-2.5">
+                {c.id === 'linkedin' ? toLinkedIn : (
+                  <>
+                    <p className="text-xs text-muted">{pasteHint[c.id] || `Copies the text and opens ${c.name}. Paste it there.`}</p>
+                    <button type="button" onClick={() => copyAndOpen(c.id)} className="flex w-full items-center justify-center gap-2 rounded-ui border border-line px-4 py-2 text-sm font-bold hover:bg-hover">
+                      {copied === c.id ? <><Check size={15} className="text-good" /> Text copied</> : <><Copy size={15} /> Copy and open {c.name}</>}
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          ))}
+        </div>
 
         {post.status === 'pending' && (
           <div className="flex gap-2 border-t border-line pt-4">
@@ -116,7 +124,6 @@ export default function PostDialog({ post, linkedin, onPublish, onReject, onClos
         )}
 
         {post.testRun && !published && <p role="status" className="text-sm font-semibold text-good">Test run passed. Nothing was sent to LinkedIn.</p>}
-        {error && <p role="alert" className="rounded-ui bg-danger-bg px-3 py-2 text-sm text-danger">{error}</p>}
       </div>
     </Modal>
   )

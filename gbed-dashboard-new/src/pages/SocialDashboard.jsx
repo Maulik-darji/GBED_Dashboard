@@ -1,19 +1,18 @@
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, CalendarClock, ClipboardCheck, Eye, FilePen, Heart, Info, Percent, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarClock, ClipboardCheck, Eye, FilePen, Heart, Percent, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import TrendChart from '../components/charts/TrendChart'
 import { Change, KpiTile, Segmented, SectionTitle } from '../components/dashboard/DashboardBits'
 import KpiInsights from '../components/dashboard/KpiInsights'
 import PeriodPicker from '../components/dashboard/PeriodPicker'
-import ApiCosts from '../components/dashboard/ApiCosts'
 import DataSources from '../components/dashboard/DataSources'
 import PostCover from '../components/posts/PostCover'
 import BrandLogo from '../components/ui/BrandLogo'
 import { Card } from '../components/ui/Card'
-import { companyById, groupCompanies } from '../config/companies'
+import { companiesIn, companyById } from '../config/companies'
 import { channelById } from '../config/platforms'
-import { apiInfo, xMonthlyCost } from '../config/socialApis'
+import { apiInfo } from '../config/socialApis'
 import { useApprovalQueue } from '../hooks/useApprovals'
 import { useAllPosts } from '../hooks/useCompanyPosts'
 import { fmt, isWaiting, pctText, slugFor } from '../services/postInsights'
@@ -24,7 +23,6 @@ import { dayLabel, fromISODate, todayISO } from '../utils/date'
 import usePageState from '../hooks/usePageState'
 
 const PERIOD_KEY = 'gbed-dashboard-period'
-const groupIds = groupCompanies.map((c) => c.id)
 // Older versions saved a company/group choice and a 7/28/90-day choice here
 localStorage.removeItem('gbed-dashboard-scope')
 localStorage.removeItem('gbed-dashboard-days')
@@ -63,9 +61,9 @@ function CompanyBadge({ id, className }) {
   return <span className={clsx('flex h-6 min-w-9 shrink-0 items-center justify-center rounded-md bg-hover px-1.5 font-mono text-[9px] font-bold', className)}>{c?.short}</span>
 }
 
-// Publishing, for the whole group: what went out, what's coming, and the few
+// Publishing: what went out, what's coming, and the few
 // things someone should act on (our own data, not the platforms' APIs).
-function Publishing({ posts, published, publishedPrev, periodLabel, openCompanyPosts }) {
+function Publishing({ posts, scope, published, publishedPrev, periodLabel, openCompanyPosts }) {
   const today = todayISO()
   const queue = useApprovalQueue()
   const scheduled = posts.filter((p) => p.status === 'Scheduled' && p.date >= today)
@@ -81,7 +79,7 @@ function Publishing({ posts, published, publishedPrev, periodLabel, openCompanyP
     <Card className="flex flex-col">
       <SectionTitle
         title="Publishing"
-        sub="All companies · what went out, what’s next, what needs you"
+        sub={`${scope} · what went out, what’s next, what needs you`}
         action={<Link to="/posts" className="flex items-center gap-1 text-xs font-bold text-brand hover:underline">Content calendar <ArrowRight size={13} /></Link>}
       />
 
@@ -222,7 +220,7 @@ function CompanyTable({ rows, onOpen }) {
             <tr key={r.id} onClick={() => onOpen(r.id)} className="cursor-pointer transition hover:bg-hover/50">
               <td className="py-3 pr-3">
                 <span className="flex items-center gap-2.5 font-semibold">
-                  <CompanyBadge id={r.id} className={r.id === 'pil' ? 'bg-brand/15 text-brand' : ''} />
+                  <CompanyBadge id={r.id} className={companyById[r.id].parent ? '!bg-brand/15 text-[#9a4504]' : ''} />
                   {companyById[r.id].name}
                 </span>
               </td>
@@ -286,11 +284,14 @@ function TopPosts({ posts, onOpen, rows = 5 }) {
   )
 }
 
-// Social media dashboard for the whole Patel group (every company together).
+// Social media dashboard for the company picked in the sidebar; Patel Group shows
+// every company together.
 // Shows only numbers the platforms' official APIs give (see config/socialApis.js).
 export default function SocialDashboard() {
   const allPosts = useAllPosts()
-  const setCompany = useCompanyStore((s) => s.setCompany)
+  const { company, setCompany } = useCompanyStore()
+  const whole = Boolean(companyById[company].parent)
+  const scope = whole ? 'All companies' : companyById[company].brand
   const navigate = useNavigate()
   const [picked, setPicked] = useState(savedPeriod)
   const [metric, setMetric] = usePageState('dashboard.metric', 'views', (v) => typeof v === 'string')
@@ -299,18 +300,14 @@ export default function SocialDashboard() {
 
   const setPeriod = (kind, key) => { localStorage.setItem(PERIOD_KEY, JSON.stringify({ kind, key })); setPicked({ kind, key }) }
   const period = useMemo(() => periodFor(picked.kind, picked.key), [picked])
-  const data = useMemo(() => socialOverview({ companyIds: groupIds, posts: allPosts, period }), [allPosts, period])
-  // API cost is a monthly estimate from the last 30 days, the same whatever period is picked
-  const recent = useMemo(() => socialOverview({ companyIds: groupIds, posts: allPosts, days: 30 }), [allPosts])
+  const posts = useMemo(() => allPosts.filter((p) => companiesIn(company).includes(p.company)), [allPosts, company])
+  const data = useMemo(() => socialOverview({ companyIds: companiesIn(company), posts, period }), [company, posts, period])
 
   const openCompanyPosts = (id, slug, postId) => { setCompany(id); navigate(`/posts/${slug}${postId ? `/${postId}` : ''}`) }
   const openPost = (p) => openCompanyPosts(p.company, slugFor(p.status), p.id)
 
   const t = data.totals
-  const xRow = recent.byChannel.find((r) => r.id === 'x')
-  const xCost = xRow ? xMonthlyCost({ accounts: xRow.accounts, posts: xRow.published }).total : 0
   const vs = `vs ${period.prevLabel}`
-  const freeApis = Object.values(apiInfo).filter((a) => !a.cost.paid.length).length
   const per = period.step === 'month' ? 'each month' : 'each day'
   // Small charts on the four cards, from the same trend as the big chart
   const startFollowers = t.followers - t.net // followers at the start of the period
@@ -325,31 +322,19 @@ export default function SocialDashboard() {
   return (
     <div className="space-y-5 p-4 md:p-6">
       <Link to="/master" className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-brand">
-        <ArrowLeft size={14} /> Master Home
+        <ArrowLeft size={14} /> Patel Digital Dashboard
       </Link>
 
-      {/* Title, the period everything below follows, and where the numbers come from */}
+      {/* Title and the period everything below follows */}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div>
           <h1 className="text-[1.75rem] font-extrabold tracking-tight">Dashboard</h1>
           <p className="mt-1 text-sm text-muted">
-            Patel group · {data.byCompany.length} companies · {data.accountCount} accounts ·
+            {companyById[company].name} · {whole && `${data.byCompany.filter((c) => !companyById[c.id].parent).length} companies · `}{data.accountCount} account{data.accountCount === 1 ? '' : 's'} ·
             {' '}data up to {longDate(dataThrough())}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => document.getElementById('api-costs')?.scrollIntoView({ behavior: 'smooth' })}
-            title="Free limits and pay-per-use prices of each platform's API"
-            className="flex items-center gap-2 rounded-ui border border-line bg-card px-3 py-2 text-xs font-semibold text-muted transition hover:border-brand hover:text-text"
-          >
-            <span className="flex items-center gap-1">{Object.keys(apiInfo).map((id) => <BrandLogo key={id} id={id} size={13} />)}</span>
-            API cost <b className="text-text">{freeApis} free · X ≈ ${xCost.toFixed(2)}/mo</b>
-          </button>
-          <button type="button" onClick={() => setSources(true)} className="flex items-center gap-1.5 rounded-ui border border-line bg-card px-3 py-2 text-xs font-semibold text-muted transition hover:border-brand hover:text-text">
-            <Info size={14} /> Data sources
-          </button>
           <PeriodPicker kind={picked.kind} value={picked.key} onChange={setPeriod} />
         </div>
       </header>
@@ -404,7 +389,7 @@ export default function SocialDashboard() {
 
       {/* Publishing and the best posts, side by side */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Publishing posts={allPosts} published={t.published} publishedPrev={t.publishedPrev} periodLabel={period.label} openCompanyPosts={openCompanyPosts} />
+        <Publishing posts={posts} scope={scope} published={t.published} publishedPrev={t.publishedPrev} periodLabel={period.label} openCompanyPosts={openCompanyPosts} />
         <Card>
           <SectionTitle title="Best posts" sub={`Published in ${period.label}, most engagements first`} />
           <TopPosts posts={data.topPosts} onOpen={openPost} />
@@ -412,22 +397,16 @@ export default function SocialDashboard() {
       </div>
 
       <Card>
-        <SectionTitle title="How each platform is doing" sub={`${period.label}, all companies together`} />
+        <SectionTitle title="How each platform is doing" sub={`${period.label}, ${whole ? 'all companies together' : scope}`} />
         <PlatformTable rows={data.byChannel} periodLabel={period.label} />
       </Card>
 
-      <Card>
-        <SectionTitle title="Companies" sub="Click a company to see its published posts" />
-        <CompanyTable rows={data.byCompany} onOpen={(id) => openCompanyPosts(id, 'published')} />
-      </Card>
-
-      <Card id="api-costs" className="scroll-mt-6">
-        <SectionTitle
-          title="What the APIs cost"
-          sub={`Free usage, pay-per-use prices, and our own monthly cost for all Patel companies`}
-        />
-        <ApiCosts rows={recent.byChannel} days={30} />
-      </Card>
+      {whole && (
+        <Card>
+          <SectionTitle title="Companies" sub="Click a company to see its published posts" />
+          <CompanyTable rows={data.byCompany} onOpen={(id) => openCompanyPosts(id, 'published')} />
+        </Card>
+      )}
 
       <p className="flex flex-wrap items-center gap-x-1.5 pb-2 text-xs text-muted">
         Platforms report a day once it’s over. {Object.entries(apiInfo).filter(([, a]) => /hour|day/.test(a.delay) && !/within a day/.test(a.delay)).map(([id, a]) => `${channelById[id].name}: ${a.delay.toLowerCase()}`).join(' · ')}.

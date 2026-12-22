@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { MAX_CHATS, dropChat, groupChats, keepChat, readChats } from '../src/services/chatHistory.js'
+import { MAX_CHATS, dropChat, groupChats, keepChat, mergeChats, readChats } from '../src/services/chatHistory.js'
 
 const memory = (limit = Infinity) => {
   const m = new Map()
@@ -41,5 +41,25 @@ describe('AI Poster chat history', () => {
     const at = (d) => ({ id: d, at: new Date(`${d}T12:00:00`).toISOString() })
     const groups = groupChats([at('2026-12-18'), at('2026-12-17'), at('2026-12-13'), at('2026-01-01')], '2026-12-18')
     assert.deepEqual(groups.map((g) => g.label), ['Today', 'Yesterday', 'Previous 7 days', 'Older'])
+  })
+
+  it('forgets chats older than 30 days', () => {
+    const store = memory()
+    const old = { id: 'o', company: 'pil', title: 'Old', at: new Date(Date.now() - 31 * 86_400_000).toISOString(), chat: chat('o') }
+    store.setItem('gbed-poster-chats:a@x', JSON.stringify([old]))
+    assert.deepEqual(readChats('a@x', store), [])
+  })
+
+  it('merges the server’s chats with this browser’s, newer copy first', () => {
+    const store = memory()
+    const [mine] = keepChat('a@x', chat('both', 'Local and newer'), {}, store)
+    keepChat('a@x', chat('local', 'Only here'), {}, store)
+    const older = { ...mine, title: 'Server and older', at: new Date(Date.now() - 86_400_000).toISOString() }
+    const elsewhere = { id: 'server', company: 'pil', title: 'From another computer', at: new Date(Date.now() - 3600_000).toISOString(), chat: chat('server') }
+    const { list, upload } = mergeChats('a@x', [older, elsewhere], store)
+    assert.deepEqual(list.map((e) => e.id).sort(), ['both', 'local', 'server'])
+    assert.equal(list.find((e) => e.id === 'both').title, 'Local and newer')
+    assert.deepEqual(upload.map((e) => e.id).sort(), ['both', 'local'])
+    assert.ok(readChats('a@x', store).some((e) => e.id === 'server'))
   })
 })

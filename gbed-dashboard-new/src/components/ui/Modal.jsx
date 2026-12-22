@@ -2,7 +2,8 @@ import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 // Centered dialog with a dark backdrop. Closes on Escape or backdrop click.
-export default function Modal({ title, onClose, children, wide = false }) {
+// `width`: a Tailwind max-width, when neither the normal nor the `wide` one fits.
+export default function Modal({ title, onClose, children, wide = false, width = wide ? 'max-w-4xl' : 'max-w-lg' }) {
   const box = useRef(null)
   const [before] = useState(() => document.activeElement) // what opened it
   // Focus moves into the dialog, and back to what opened it afterwards
@@ -26,7 +27,7 @@ export default function Modal({ title, onClose, children, wide = false }) {
         aria-modal="true"
         aria-label={title}
         onMouseDown={(e) => e.stopPropagation()}
-        className={`anim-dialog outline-none max-h-[92vh] w-full overflow-y-auto rounded-2xl border border-line bg-card shadow-2xl ${wide ? 'max-w-4xl' : 'max-w-lg'}`}
+        className={`anim-dialog outline-none max-h-[92vh] w-full overflow-y-auto rounded-2xl border border-line bg-card shadow-2xl ${width}`}
       >
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
           <h2 className="text-lg font-extrabold">{title}</h2>

@@ -17,9 +17,9 @@ import { log } from './log.js'
 import { changeSetting, readSetting } from './settings.js'
 
 // Must match the `key`s in src/config/navigation.js
-export const PAGES = ['master', 'home', 'approvals', 'researcher', 'poster', 'media', 'posts', 'planner', 'settings']
-// The personal site's page. Both sites share these rules, so its settings are kept as they are
-const OTHER_SITE = ['publisher']
+export const PAGES = ['master', 'home', 'approvals', 'researcher', 'poster', 'posts', 'planner', 'settings']
+// The personal site's pages. Both sites share these rules, so their settings are kept as they are
+const OTHER_SITE = ['publisher', 'media']
 export const ADMIN_ONLY = ['settings']
 export const ROLES = ['admin', 'team']
 

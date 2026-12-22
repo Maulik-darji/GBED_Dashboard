@@ -43,7 +43,7 @@ platform's job. On Vercel:
 
 ## Known limits (current demo stage)
 
-- Dashboard data (posts, approvals, media) is still demo data kept in the browser.
+- Dashboard data (posts, approvals) is still demo data kept in the browser.
   Real data must come through `api/` routes that call `requireUser()`; once it
   does, page permissions are enforced by the server, not only hidden in the UI.
 - Sessions are stateless: signing out clears the cookie, but a copied cookie

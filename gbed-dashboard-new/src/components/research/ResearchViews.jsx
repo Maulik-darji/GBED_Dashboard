@@ -1,38 +1,26 @@
 import clsx from 'clsx'
-import { ExternalLink, PenLine } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { StatusBadge } from '../ui/Chip'
 import { safeUrl } from '../../utils/safeUrl'
 
-// Four ways to show the same research items. Each gets `items` and `onUse(item)`.
+// Four ways to show the same competitor posts. Each gets `items`.
 
 function SampleTag() {
   return <span className="ml-1.5 rounded bg-hover px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">Sample</span>
 }
 
-// A real post links out to the original. Other items can be used in a post.
-function UseButton({ item, onUse, label = 'Use in a post' }) {
-  if (item.url) {
-    return (
-      <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-brand hover:underline">
-        <ExternalLink size={13} /> {item.linkLabel ? (label === 'Use' ? 'Profile' : item.linkLabel) : label === 'Use' ? 'Open' : 'Open post'}
-      </a>
-    )
-  }
-  if (!onUse) return null
+// Links out to the original post, or to the company's profile for a sample
+function OpenLink({ item, short = false }) {
+  if (!item.url) return null
   return (
-    <button
-      type="button"
-      onClick={() => onUse(item)}
-      title="Use in a post"
-      className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-brand hover:underline"
-    >
-      <PenLine size={13} /> {label}
-    </button>
+    <a href={safeUrl(item.url)} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-brand hover:underline">
+      <ExternalLink size={13} /> {item.linkLabel ? (short ? 'Profile' : item.linkLabel) : short ? 'Open' : 'Open post'}
+    </a>
   )
 }
 
 // Gallery of cards
-export function CardsView({ items, onUse }) {
+export function CardsView({ items }) {
   return (
     <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
       {items.map((item) => (
@@ -51,7 +39,7 @@ export function CardsView({ items, onUse }) {
           <p className="mb-4 mt-1.5 text-sm text-muted">{item.summary}</p>
           <div className="mt-auto flex items-center justify-between border-t border-line pt-3">
             <span className="text-xs text-muted">{item.viewsText ? `${item.viewsText} ${item.metric || 'views'}` : `${item.relevance} relevance`}</span>
-            <UseButton item={item} onUse={onUse} />
+            <OpenLink item={item} />
           </div>
           </div>
         </article>
@@ -61,7 +49,7 @@ export function CardsView({ items, onUse }) {
 }
 
 // One row per item, easy to scan
-export function ListView({ items, onUse }) {
+export function ListView({ items }) {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
       {items.map((item) => (
@@ -72,7 +60,7 @@ export function ListView({ items, onUse }) {
             <p className="truncate text-xs text-muted">{item.summary}</p>
           </div>
           <span className="w-44 shrink-0 text-xs text-muted">{item.source}<br />{item.time}</span>
-          <UseButton item={item} onUse={onUse} label="Use" />
+          <OpenLink item={item} short />
         </li>
       ))}
     </ul>
@@ -80,7 +68,7 @@ export function ListView({ items, onUse }) {
 }
 
 // Spreadsheet-style table
-export function TableView({ items, onUse }) {
+export function TableView({ items }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-card">
       <div className="overflow-x-auto">
@@ -103,7 +91,7 @@ export function TableView({ items, onUse }) {
                 <td className="whitespace-nowrap px-3 py-3 text-xs">{item.source}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-xs text-muted">{item.time}</td>
                 <td className="px-3 py-3"><StatusBadge status={item.relevance} /></td>
-                <td className="px-5 py-3"><UseButton item={item} onUse={onUse} label="Use" /></td>
+                <td className="px-5 py-3"><OpenLink item={item} short /></td>
               </tr>
             ))}
           </tbody>
@@ -120,7 +108,7 @@ const columns = [
 ]
 
 // Board with one column per relevance level
-export function BoardView({ items, onUse }) {
+export function BoardView({ items }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       {columns.map((col) => {
@@ -140,7 +128,7 @@ export function BoardView({ items, onUse }) {
                   <p className="mt-1 line-clamp-2 text-xs text-muted">{item.summary}</p>
                   <div className="mt-2.5 flex items-center justify-between gap-2">
                     <span className="truncate text-[11px] text-muted">{item.source} · {item.time}{item.sample && <SampleTag />}</span>
-                    <UseButton item={item} onUse={onUse} label="Use" />
+                    <OpenLink item={item} short />
                   </div>
                 </article>
               ))}

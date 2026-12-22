@@ -2,7 +2,9 @@ import { ChevronDown, Ellipsis, Image, MessageCircle, Repeat2, Send, Smile, Thum
 import PostText from './PostText'
 
 // How the post will look on LinkedIn (a likeness, not LinkedIn's own
-// rendering). The text is shown in full, or with `fold` as it is in the feed.
+// rendering), with the whole text. The chat and the dialog before posting show it
+// at the same width, so the lines break in the same places in both.
+export const PREVIEW_WIDTH = 'w-[400px] max-w-full'
 
 const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
 
@@ -12,7 +14,7 @@ function Avatar({ name, picture, className }) {
     : <span className={`flex shrink-0 items-center justify-center rounded-full bg-[#0a66c2] font-semibold text-white ${className}`}>{initials(name)}</span>
 }
 
-export default function LinkedInPreview({ text, author, picture, headline, fold = false }) {
+export default function LinkedInPreview({ text, author, picture, headline }) {
   const name = author || 'Your LinkedIn account'
   return (
     <article className="rounded-lg border border-[#e0dfdc] bg-white px-3 pb-3 text-[#191919]" style={{ fontFamily: '-apple-system, system-ui, "Segoe UI", Roboto, sans-serif' }}>
@@ -25,7 +27,7 @@ export default function LinkedInPreview({ text, author, picture, headline, fold 
         <Ellipsis size={18} className="mt-1 text-[#666]" aria-hidden="true" />
       </header>
       <p className="whitespace-pre-wrap break-words py-3 text-sm leading-5">
-        <PostText text={text} color="#0a66c2" bold fold={fold ? { chars: 210, lines: 3, more: 'more' } : undefined} />
+        <PostText text={text} color="#0a66c2" bold />
       </p>
       <div className="flex items-center gap-6 px-1 py-1 text-[#404040]" aria-hidden="true">
         <span className="flex items-center gap-1"><Avatar name={name} picture={picture} className="h-6 w-6 text-[9px]" /><ChevronDown size={14} /></span>

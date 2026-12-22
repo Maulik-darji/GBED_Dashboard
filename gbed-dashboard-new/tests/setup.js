@@ -31,13 +31,15 @@ process.env.POSTER_FILE = path.join(dataDir, 'poster-posts.json')
 process.env.REMOVED_FILE = path.join(dataDir, 'removed-posts.json')
 process.env.NAMES_FILE = path.join(dataDir, 'names.json')
 process.env.AI_USAGE_FILE = path.join(dataDir, 'ai-usage.json')
+process.env.CHATS_FILE = path.join(dataDir, 'poster-chats.json')
+process.env.CLAUDE_SPEND_FILE = path.join(dataDir, 'claude-spend.json')
 process.env.GBED_USERS = JSON.stringify([
   { id: 1, name: 'Test Admin', department: 'QA', ...strip(TEST_USERS.admin), codeHash: hash(TEST_USERS.admin.password) },
   { id: 2, name: 'Test Team', department: 'QA', ...strip(TEST_USERS.team), codeHash: hash(TEST_USERS.team.password) },
   { id: 3, name: 'Broken entry', email: 'broken@test.patelinfra.com', role: 'superuser' }, // must be ignored
 ])
 // Integrations start unconfigured
-for (const k of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ENTRA_ENABLED', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'VERCEL', 'GROQ_API_KEY', 'GROQ_MODEL', 'ANTHROPIC_API_KEY', 'PLUGIN_KEY', 'LINKEDIN_ACCESS_TOKEN', 'LINKEDIN_AUTHOR_URN', 'PUBLISH_DRY_RUN']) {
+for (const k of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ENTRA_ENABLED', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'VERCEL', 'GROQ_API_KEY', 'GROQ_MODEL', 'ANTHROPIC_API_KEY', 'AI_PROVIDER', 'PLUGIN_KEY', 'LINKEDIN_ACCESS_TOKEN', 'LINKEDIN_AUTHOR_URN', 'PUBLISH_DRY_RUN']) {
   delete process.env[k]
 }
 
