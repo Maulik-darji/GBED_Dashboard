@@ -9,7 +9,7 @@ import BrandLogo from '../ui/BrandLogo'
 // ONLY in the hosting settings (Vercel → Environment Variables), never in this
 // page: the browser is told "set" or "missing" and the variable names, nothing more.
 const items = [
-  { id: 'database', name: 'Database', sub: 'Supabase (Pro plan)', icon: Database, note: 'Stores posts, media, approvals and the team directory. Row Level Security on every table.' },
+  { id: 'database', name: 'Database', sub: 'Supabase (Pro plan)', icon: Database, note: 'Stores posts, approvals and the team directory. Row Level Security on every table.' },
   { id: 'microsoft', name: 'Microsoft Entra ID', sub: 'Single sign-on via Supabase Auth', icon: ShieldCheck, note: 'Staff sign in with their Patel Infra Microsoft account. Only listed domains and directory members get in.' },
   { id: 'linkedin', name: 'LinkedIn', sub: 'Community Management API', brand: 'linkedin' },
   { id: 'meta', name: 'Facebook + Instagram', sub: 'Meta Graph API', brand: 'facebook' },

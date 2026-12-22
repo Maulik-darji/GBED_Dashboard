@@ -41,6 +41,14 @@ describe('AI Poster posts', () => {
     assert.equal((await act('team', { action: 'delete', id })).status, 200)
   })
 
+  it('keeps the text of each platform; LinkedIn’s is the main one', async () => {
+    const { post } = (await act('team', { action: 'save', ...draft, channels: ['linkedin', 'x', 'facebook'], versions: { linkedin: 'Other', x: 'Deck done!', facebook: draft.text, youtube: 'Not picked' } })).json
+    assert.equal(post.text, draft.text)
+    assert.deepEqual(post.versions, { x: 'Deck done!' })
+    assert.equal((await act('team', { action: 'save', ...draft, channels: ['x'], versions: { x: 'a'.repeat(5001) } })).status, 400)
+    assert.equal((await act('team', { action: 'delete', id: post.id })).status, 200)
+  })
+
   it('an admin publishes once, and a test run sends nothing', async () => {
     process.env.PUBLISH_DRY_RUN = 'true'
     globalThis.fetch = async () => assert.fail('nothing should be sent')
@@ -78,5 +86,33 @@ describe('AI Poster posts', () => {
     globalThis.fetch = async () => new Response('{}', { status: 401 })
     assert.equal((await act('admin', { action: 'publish', id: post.id, updatedAt: post.updatedAt })).status, 502)
     assert.equal((await list('team')).find((p) => p.id === post.id).status, 'pending')
+  })
+
+  it('a post deleted on LinkedIn is marked once someone says so, and its text can go out again', async () => {
+    process.env.LINKEDIN_ACCESS_TOKEN = 'test-token'
+    const calls = []
+    globalThis.fetch = async (url, options = {}) => {
+      calls.push(options.method || 'GET')
+      if (String(url).includes('userinfo')) return new Response(JSON.stringify({ sub: 'abc', name: 'Tester' }))
+      return new Response(null, { status: options.method === 'DELETE' ? 204 : 201, headers: { 'x-restli-id': 'urn:li:share:987' } })
+    }
+    const publish = async () => {
+      const { post } = (await act('admin', { action: 'save', ...draft, text: 'Same text' })).json
+      assert.equal((await act('admin', { action: 'publish', id: post.id, updatedAt: post.updatedAt })).json.post.status, 'published')
+      return post.id
+    }
+    const seen = async (id) => (await list('admin')).find((p) => p.id === id)
+    const first = await publish()
+    assert.equal((await seen(first)).removed, undefined)
+    assert.equal((await act('team', { action: 'removed', id: first })).status, 403)
+    assert.equal((await act('admin', { action: 'removed', id: first })).status, 200)
+    assert.equal((await seen(first)).removed, true)
+    assert.ok(!calls.includes('DELETE')) // only noted
+    // The old record still cannot go out twice; a new one with the same text can
+    assert.equal((await act('admin', { action: 'save', ...draft, id: first })).status, 409)
+    const second = await publish()
+    assert.equal((await act('admin', { action: 'removed', id: second, live: true })).status, 200)
+    assert.ok(calls.includes('DELETE'))
+    assert.equal((await seen(second)).removed, true)
   })
 })

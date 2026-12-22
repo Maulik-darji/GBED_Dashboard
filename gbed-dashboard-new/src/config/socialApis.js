@@ -125,18 +125,6 @@ export const notFromAnyApi = [
   'Ad results: paid campaigns are reported by each platform’s separate Ads API.',
 ]
 
-// What our use of the X API would cost in a month (the only paid API).
-// accounts: X accounts connected; posts: posts we publish on X in a month.
-// Each post's numbers are re-read once a day for 30 days; half our posts carry a link.
-export function xMonthlyCost({ accounts, posts }) {
-  const rate = Object.fromEntries(apiInfo.x.cost.paid.map(([k, v]) => [k, v]))
-  const reads = posts * 30 + accounts * 30 // post stats + follower count, daily
-  const withLink = Math.round(posts / 2)
-  const readCost = reads * rate['Read our own posts and stats']
-  const publishCost = withLink * rate['Publish a post with a link'] + (posts - withLink) * rate['Publish a post']
-  return { reads, readCost, posts, withLink, publishCost, total: readCost + publishCost }
-}
-
 // Does this platform give `metric` for a post?
 export const hasMetric = (channel, metric) => Boolean(apiInfo[channel]?.labels[metric])
 

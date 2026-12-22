@@ -7,12 +7,19 @@
 //     delete   remove a draft or a waiting post         own posts (admins: also waiting ones)
 //     reject   send a waiting post back with a note     admin
 //     publish  post it to LinkedIn                      admin
+//     removed  it is no longer on LinkedIn; live: true  own posts (admins: any;
+//              deletes it there first                   live: admins only)
+//
+// LinkedIn lets apps post but not look, so a post deleted there only counts as
+// deleted once someone says so, here or in the Content calendar. It then comes
+// with removed: true, and its text can be posted again as a new post.
 //
 // The role comes from the signed session, never from the request. An employee
 // cannot change a post while it is waiting, so what the admin reads is what
 // gets posted.
 import { HttpError, allowMethods, assertSameOrigin, clientIp, readJson, route, send } from '../_lib/http.js'
 import { dryRun, linkedinAuthor, linkedinReady, publishToLinkedIn } from '../_lib/linkedin.js'
+import { removePost } from '../_lib/postList.js'
 import { readPosts, writePosts } from '../_lib/posterStore.js'
 import { readRemoved } from '../_lib/removedPosts.js'
 import { randomToken } from '../_lib/crypto.js'
@@ -30,7 +37,14 @@ function fields(body) {
   const channels = [...new Set(Array.isArray(body.channels) ? body.channels : [])].filter((c) => CHANNELS.includes(c))
   if (!text) throw new HttpError(400, 'Write the post first.')
   if (!channels.length) throw new HttpError(400, 'Pick at least one platform.')
-  return { text, channels, title: s(body.title, 120) || 'Untitled post', theme: s(body.theme, 40), company: s(body.company, 40) }
+  // Platforms with a text of their own. LinkedIn's is always `text`, the one that is published.
+  const versions = {}
+  for (const c of channels) {
+    const own = c === 'linkedin' ? '' : s(body.versions?.[c], 20_000)
+    if (own.length > 5000) throw new HttpError(400, `The ${c} text is ${own.length} characters. A post can have 5,000 at most.`)
+    if (own && own !== text) versions[c] = own
+  }
+  return { text, versions, channels, title: s(body.title, 120) || 'Untitled post', theme: s(body.theme, 40), company: s(body.company, 40) }
 }
 
 /** The post `id`, if this person may see it. */
@@ -118,11 +132,12 @@ export default route(async (req, res) => {
       // LinkedIn does not give apps the headline, so it comes from the settings
       Object.assign(linkedin, { account: author?.name || '', picture: author?.picture || '', headline: process.env.LINKEDIN_HEADLINE?.trim() || '' })
     }
-    const removed = new Set((await readRemoved()).map((r) => r.id)) // taken off the Content calendar
-    return send(res, 200, { posts: (await readPosts()).filter(visibleTo(user)).filter((p) => !(p.status === 'published' && (removed.has(p.id) || removed.has(`${p.id}#linkedin`)))), linkedin })
+    const removed = new Set((await readRemoved()).map((r) => r.id))
+    const gone = (p) => p.status === 'published' && (removed.has(p.id) || removed.has(`${p.id}#linkedin`))
+    return send(res, 200, { posts: (await readPosts()).filter(visibleTo(user)).map((p) => (gone(p) ? { ...p, removed: true } : p)), linkedin })
   }
 
-  const body = await readJson(req, 32 * 1024)
+  const body = await readJson(req, 128 * 1024)
   const action = body.action
   if (['publish', 'reject'].includes(action) && !admin) throw new HttpError(403, 'Only an admin can do that.')
 
@@ -146,6 +161,11 @@ export default route(async (req, res) => {
     })
     // It is the writer's private draft again, so its content is not sent back
     return send(res, 200, { post: { id: post.id, status: post.status } })
+  }
+  if (action === 'removed') {
+    await removePost(s(body.id, 60), user, { live: body.live === true })
+    req.log.info('poster.removed', { id: s(body.id, 60), live: body.live === true })
+    return send(res, 200, { ok: true })
   }
   if (action === 'delete') {
     await writePosts((list) => {

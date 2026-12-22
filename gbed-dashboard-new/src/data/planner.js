@@ -3,7 +3,7 @@
 // pages show only real posts (AI-planned ones and anything added here).
 import { demoOnly } from '../config/demo'
 import { addDays, todayISO } from '../utils/date'
-import { demoPostsFor } from './groupDemo'
+import { demoCompanies, demoPostsFor } from './groupDemo'
 
 export const themes = [
   { id: 'safety', name: 'Site safety', color: '#cb8708', description: 'Safety practices, drills and records.' },
@@ -44,13 +44,11 @@ const patelInfraPosts = rows.map(([offset, time, title, theme, channels, status,
   id: i + 1, company: 'pil', date: day(offset), time, title, theme, channels, status, ...(approval && { approval }),
 }))
 
-// Every sample post: Patel Infrastructure above, plus a few for three other
-// group companies (groupDemo.js). The rest of the group starts empty.
+// Every sample post: Patel Infrastructure above, plus a few for each of the others
+// (groupDemo.js), whose ids start at 1000, 1100, 1200…
 export const uploadCycle = demoOnly([
   ...patelInfraPosts,
-  ...demoPostsFor('bridge', 1000),
-  ...demoPostsFor('concretech', 1100),
-  ...demoPostsFor('foundation', 1200),
+  ...demoCompanies.flatMap((id, i) => demoPostsFor(id, 1000 + i * 100)),
 ])
 
 export const statuses = ['Draft', 'Scheduled', 'Published']

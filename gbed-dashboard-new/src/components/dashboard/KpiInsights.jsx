@@ -68,8 +68,7 @@ function takeaways(m, data, period, best, worst, per) {
       : `${channelById[c.id].name} brings the most ${what}: ${Math.round((m.get(c) / Math.max(1, m.get(t))) * 100)}% of the total.`)
   }
   const companies = data.byCompany.filter((r) => m.delta(r) != null).sort((a, b) => m.delta(b) - m.delta(a))
-  const up = companies[0]
-  const down = companies.at(-1)
+  const [up, down] = companies.length > 1 ? [companies[0], companies.at(-1)] : [] // only when there is something to compare
   if (up && m.delta(up) > 0) out.push(`${companyById[up.id].brand} grew fastest, up ${moved(m, m.delta(up))}.`)
   if (down && down !== up && m.delta(down) < 0) out.push(`${companyById[down.id].brand} dropped the most, down ${moved(m, m.delta(down))}. Worth a look at what it posted.`)
   // Always four, so the box keeps its size whatever the period
@@ -280,16 +279,18 @@ export default function KpiInsights({ metric, onMetric, data: numbers, period, p
             }))}
           />
 
-          <Breakdown
-            title="By company · click one to see its posts"
-            m={m}
-            total={totalNow}
-            onOpen={onOpenCompany}
-            rows={[...data.byCompany].sort((a, b) => m.get(b) - m.get(a)).map((r) => ({
-              key: r.id, name: companyById[r.id].brand, row: r,
-              icon: <span className="flex h-6 min-w-11 shrink-0 items-center justify-center rounded-md bg-hover px-1.5 font-mono text-[9px] font-bold">{companyById[r.id].short}</span>,
-            }))}
-          />
+          {data.byCompany.length > 1 && (
+            <Breakdown
+              title="By company · click one to see its posts"
+              m={m}
+              total={totalNow}
+              onOpen={onOpenCompany}
+              rows={[...data.byCompany].sort((a, b) => m.get(b) - m.get(a)).map((r) => ({
+                key: r.id, name: companyById[r.id].brand, row: r,
+                icon: <span className="flex h-6 min-w-11 shrink-0 items-center justify-center rounded-md bg-hover px-1.5 font-mono text-[9px] font-bold">{companyById[r.id].short}</span>,
+              }))}
+            />
+          )}
 
           {postsSlot && (
             <section>

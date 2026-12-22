@@ -1,14 +1,17 @@
 import clsx from 'clsx'
 import { ArrowUp, Globe, Square } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
-import { channels } from '../../config/platforms'
-import BrandLogo from '../ui/BrandLogo'
 import SelectMenu from '../ui/SelectMenu'
+import PlatformMenu from './PlatformMenu'
 
 // The message box at the bottom of AI Poster. Enter sends, Shift + Enter makes
 // a new line. The choices for the post sit under the text.
-//   search   null hides it (a change to a draft does not search the web)
-export default function ChatComposer({ value, onChange, onSend, onStop, writing, placeholder, theme, tone, picked, onToggleChannel, search }) {
+// Left to right: platforms, theme, tone, web search; the AI that writes sits
+// on the right, beside Send.
+//   search   look things up on the web when a post needs facts; null hides it
+//   ai       { value, options, onChange, note? } for Groq / Claude; null hides it
+//            note: { text, title, low } shown beside it, e.g. Claude's credit left
+export default function ChatComposer({ value, onChange, onSend, onStop, writing, placeholder, theme, tone, picked, onToggleChannel, search, ai }) {
   const box = useRef(null)
   // Grows with its text
   useLayoutEffect(() => {
@@ -42,23 +45,22 @@ export default function ChatComposer({ value, onChange, onSend, onStop, writing,
       />
       <div className="mt-1 flex items-end gap-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-          <div role="group" aria-label="Post to" className="flex items-center gap-0.5">
-            {channels.map((c) => (
-              <button key={c.id} type="button" onClick={() => onToggleChannel(c.id)} aria-pressed={picked.includes(c.id)} aria-label={c.name} title={`Post to ${c.name}`}
-                className={clsx('flex h-8 w-8 items-center justify-center rounded-full border', picked.includes(c.id) ? 'border-brand bg-brand/10' : 'border-transparent opacity-40 grayscale hover:bg-hover hover:opacity-80')}>
-                <BrandLogo id={c.id} size={16} title={c.name} />
-              </button>
-            ))}
-          </div>
+          <PlatformMenu picked={picked} onToggle={onToggleChannel} disabled={writing} />
+          <SelectMenu size="sm" ariaLabel="Theme" value={theme.value} options={theme.options} onChange={theme.onChange} className={`max-w-44 ${pill}`} />
+          <SelectMenu size="sm" ariaLabel="Tone" value={tone.value} options={tone.options} onChange={tone.onChange} className={pill} />
           {search && (
             <button type="button" onClick={() => search.onChange(!search.on)} aria-pressed={search.on} title="Search the web first: slower, but uses real facts"
               className={clsx('flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold', search.on ? 'bg-brand/12 text-brand-hover' : 'text-muted hover:bg-hover')}>
               <Globe size={14} /> Search
             </button>
           )}
-          <SelectMenu size="sm" ariaLabel="Tone" value={tone.value} options={tone.options} onChange={tone.onChange} className={pill} />
-          <SelectMenu size="sm" ariaLabel="Theme" value={theme.value} options={theme.options} onChange={theme.onChange} className={`max-w-44 ${pill}`} />
         </div>
+        {ai && (
+          <div className="flex h-9 shrink-0 items-center gap-1.5" title="Which AI writes the post">
+            {ai.note && <span title={ai.note.title} className={clsx('hidden whitespace-nowrap text-xs font-semibold sm:inline', ai.note.low ? 'text-danger' : 'text-muted')}>{ai.note.text}</span>}
+            <SelectMenu size="sm" ariaLabel="AI that writes" value={ai.value} options={ai.options} onChange={ai.onChange} className={`${pill} border-line`} />
+          </div>
+        )}
         {writing ? (
           <button type="button" onClick={onStop} aria-label="Stop" title="Stop" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-text text-page hover:opacity-80"><Square size={13} fill="currentColor" /></button>
         ) : (

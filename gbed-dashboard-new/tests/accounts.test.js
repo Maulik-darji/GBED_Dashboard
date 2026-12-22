@@ -198,7 +198,7 @@ describe('apply one person\'s access to others (copy-access)', () => {
   const later = 'later@test.patelinfra.com'
   const members = [src.email, a, b]
   const pages = async (email) => (await pagesFor({ email, role: 'team' }, await readAccess())).sort()
-  const all = ['master', 'home', 'approvals', 'researcher', 'poster', 'media', 'posts', 'planner']
+  const all = ['master', 'home', 'approvals', 'researcher', 'poster', 'posts', 'planner']
 
   beforeEach(async () => {
     // start clean: team role has every page, nobody has own settings
@@ -222,7 +222,7 @@ describe('apply one person\'s access to others (copy-access)', () => {
   })
 
   it('2. new joiners only; members today keep what they have', async () => {
-    await setUserPage(a, 'media', false) // a had their own setting
+    await setUserPage(a, 'posts', false) // a had their own setting
     const before = await pages(a)
     await copyAccess(src, members, [], true)
     assert.deepEqual(await pages(later), ['approvals', 'master'])

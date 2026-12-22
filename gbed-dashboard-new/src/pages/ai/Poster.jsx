@@ -1,28 +1,44 @@
 import clsx from 'clsx'
-import { Inbox, PanelLeft, Send, Trash2 } from 'lucide-react'
+import { ExternalLink, Inbox, PanelLeft, Send, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import AddPlatforms from '../../components/poster/AddPlatforms'
 import AiActivity from '../../components/poster/AiActivity'
 import ChatComposer from '../../components/poster/ChatComposer'
 import ChatHistory from '../../components/poster/ChatHistory'
 import ChatTurn, { Ask, Reply } from '../../components/poster/ChatTurn'
+import PlatformHint from '../../components/poster/PlatformHint'
 import PostDialog from '../../components/poster/PostDialog'
 import PostPreviews from '../../components/poster/PostPreviews'
 import ReviewDialog from '../../components/poster/ReviewDialog'
 import { companyById } from '../../config/companies'
+import { channelById } from '../../config/platforms'
 import { themeById, themes } from '../../data/planner'
 import usePageState from '../../hooks/usePageState'
-import { writeWithAi } from '../../services/ai'
-import { dropChat, historyKey, keepChat, readChats } from '../../services/chatHistory'
+import { aiProviders, writeWithAi } from '../../services/ai'
+import { chatContext, chatFacts } from '../../services/chatContext'
+import { dropChat, historyKey, keepChat, mergeChats, readChats } from '../../services/chatHistory'
+import { loadServerChats, removeServerChat, uploadChat } from '../../services/chatSync'
+import { mentionedPlatforms } from '../../services/platformMentions'
+import { postLength, X_LIMIT } from '../../services/postLength'
+import { draftFrom, packDraft, textFor, withText } from '../../services/posterDraft'
 import { loadPosts, postAction } from '../../services/posterPosts'
 import { useAuthStore } from '../../store/authStore'
 import { useCompanyStore } from '../../store/companyStore'
 
 const tones = ['Professional', 'Friendly', 'Celebratory']
 const themeOptions = [{ value: 'none', label: 'No theme' }, ...themes.map((t) => ({ value: t.id, label: t.name }))]
+// Admins only (the server sends it to them): Claude's credit left, estimated
+const usd = (n) => `$${n.toFixed(2)}`
+function creditNote(c) {
+  if (!c) return null
+  if (c.leftUsd !== null) return { text: `≈ ${usd(c.leftUsd)} left`, title: `About ${usd(c.leftUsd)} of ${usd(c.creditUsd)} Claude credit left: ${usd(c.usedUsd)} used by this site${c.since ? ` since ${c.since}` : ''}. An estimate; the Claude Console shows the real balance.`, low: c.leftUsd < c.creditUsd * 0.1 }
+  return { text: `${usd(c.usedUsd)} used`, title: `${usd(c.usedUsd)} spent on Claude by this site. Set CLAUDE_CREDIT_USD to see how much is left.`, low: false }
+}
 
-// Character limits per channel, used by the content check
-const limits = { x: 280, instagram: 2200, linkedin: 3000, facebook: 63206, youtube: 5000 }
+// Character limits per channel, used by the content check. Each platform's own,
+// except Facebook's: Meta no longer states one, this is the long-known figure.
+const limits = { x: X_LIMIT, instagram: 2200, linkedin: 3000, facebook: 63206, youtube: 5000 }
 
 // Used when AI is off or fails.
 function makeDraft({ topic, theme, tone }) {
@@ -37,17 +53,18 @@ function makeDraft({ topic, theme, tone }) {
   return `${open}\n\nAt Patel Infrastructure, ${t.description.toLowerCase()} This is part of how we build with care, on time, every time.\n\n${tag} #PatelInfra #BuildingIndia`
 }
 
-// "AI for understanding our content": quick checks on the draft text.
-function checkContent(text, selected) {
+// "AI for understanding our content": quick checks on one platform's text. The
+// length always shows, the rest only when there is something to do.
+function checkContent(text, channel) {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
   const hashtags = (text.match(/#\w+/g) || []).length
-  const tooLong = selected.filter((c) => text.length > limits[c])
+  const length = postLength(text, channel)
+  const fits = length <= limits[channel]
   return [
-    { label: 'Length', value: `${text.length} characters · ${words} words`, ok: words >= 15, tip: 'Aim for at least 15 words.' },
+    { label: 'Length', value: `${length.toLocaleString('en')} / ${limits[channel].toLocaleString('en')} characters`, ok: fits && words >= 15, tip: fits ? 'Aim for at least 15 words.' : 'Too long. Shorten it.' },
     { label: 'Hashtags', value: `${hashtags} hashtag${hashtags === 1 ? '' : 's'}`, ok: hashtags >= 1 && hashtags <= 5, tip: 'Use 1–5 hashtags.' },
-    { label: 'Channel limits', value: tooLong.length ? `Too long for ${tooLong.join(', ')}` : 'Fits every selected channel', ok: !tooLong.length, tip: 'Shorten it, or post a short version there.' },
     { label: 'Brand mention', value: /patel/i.test(text) ? 'Mentions Patel' : 'No brand mention', ok: /patel/i.test(text), tip: 'Mention Patel Infrastructure once.' },
-  ]
+  ].filter((c) => !c.ok || c.label === 'Length')
 }
 
 // Drafts used to be kept only in this browser; they are moved to the server once
@@ -69,19 +86,26 @@ async function moveOldDrafts() {
   localStorage.removeItem(OLD_DRAFTS_KEY)
 }
 
+const aiName = (id) => companyById[id].aiName || companyById[id].name
+
 // The chat on screen. Each turn is a message and its answer:
-//   { id, ask, text, draft, note, facts, media, activity }   draft: the answer is a post,
+//   { id, ask, text, channels, versions, medias, draft, note, facts, activity }
+//   draft: the answer is a post, with a text per platform (see services/posterDraft.js),
 //   else `reply` is the answer to a question, or `note` says what went wrong
 // `postId`: the saved post the newest draft belongs to; `seen`: the version of it
 // this page knows, so an older copy never overwrites a newer one; `saved`: its text.
+// `aim`: platforms chosen for a message that got an answer but no post yet; the
+// next message is for them too.
+// A turn written by AI also has `plan`, what the message was taken to mean, and
+// `missed` when its search failed: "Try again" then knows if it must search.
 // `id` and `company` are set with the first turn; the history keeps it under them.
 const emptyChat = { id: '', company: '', turns: [], title: '', postId: '', seen: '', saved: '' }
 let seq = 0
 const turnOf = (turn) => ({ id: `${Date.now()}-${seq++}`, ask: '', text: '', draft: true, ...turn })
 const HISTORY_OPEN = 'gbed-poster-history-open'
+const noAdding = { ids: [], busy: false, error: '' }
 const lastDraft = (turns) => turns.findLast((t) => t.draft)
 
-const ideas = ['Tower B topping-out ceremony', 'Safety week at our sites', 'Welcome our new engineers', 'What is new in road construction']
 const atBottom = () => document.documentElement.scrollHeight - window.innerHeight - window.scrollY < 120
 const toBottom = () => setTimeout(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }), 60)
 
@@ -95,6 +119,13 @@ export default function Poster() {
   const [tone, setTone] = usePageState('poster.tone', tones[0], (v) => tones.includes(v))
   const [selected, setSelected] = usePageState('poster.channels', ['instagram', 'linkedin'], Array.isArray)
   const [research, setResearch] = usePageState('poster.research', true, (v) => typeof v === 'boolean')
+  // Which AI writes: 'groq' or 'claude'; '' = the server's default
+  const [aiPick, setAiPick] = usePageState('poster.ai', '', (v) => ['', 'groq', 'claude'].includes(v))
+  const [aiChoices, setAiChoices] = useState(null) // { default, providers: [{ id, name, ready }] }
+  const loadAi = useCallback(() => aiProviders().then(setAiChoices).catch(() => {}), [])
+  useEffect(() => { loadAi() }, [loadAi])
+  const readyAi = aiChoices?.providers.filter((p) => p.ready).map((p) => p.id) || []
+  const ai = readyAi.includes(aiPick) ? aiPick : aiChoices?.default || ''
   const company = useCompanyStore((st) => st.company)
   const user = useAuthStore((st) => st.user)
   const admin = user?.role === 'admin'
@@ -106,6 +137,9 @@ export default function Poster() {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState({ text: '', error: false })
   const [pending, setPending] = useState(null) // { ask, activity, from } while AI writes; `from`: an edited message, shown from that turn on
+  const [adding, setAdding] = useState(noAdding) // platforms picked after the post was written
+  const [hint, setHint] = useState(null) // { ask, before, replace, named }: a message that names a platform not selected, held until they choose
+  const chosen = useRef(null) // the last choice made there, so trying again does not ask again
   const readingAt = useRef(null) // where the running activity list was scrolled up to
   const scrolledUp = useRef(false) // the page itself: following an answer only ever scrolls down
   useEffect(() => {
@@ -134,7 +168,25 @@ export default function Poster() {
   const [history, setHistory] = useState(() => readChats(email))
   const [docked, setDocked] = useState(() => localStorage.getItem(HISTORY_OPEN) !== '0')
   const [drawer, setDrawer] = useState(false)
-  const keep = () => { if (chat.id && chat.turns.length) setHistory(keepChat(email, chat, { theme, tone, selected })) }
+  const keep = () => {
+    if (!chat.id || !chat.turns.length) return
+    const list = keepChat(email, chat, { theme, tone, selected })
+    setHistory(list)
+    const entry = list.find((e) => e.id === chat.id)
+    if (entry) uploadChat(entry)
+  }
+  // Chats from the server (every device, the last 30 days), merged with this browser's
+  useEffect(() => {
+    if (!email) return undefined
+    let live = true
+    loadServerChats().then((server) => {
+      if (!live) return
+      const { list, upload } = mergeChats(email, server)
+      setHistory(list)
+      upload.forEach(uploadChat)
+    }).catch(() => {}) // offline or not set up: this browser's copy is shown
+    return () => { live = false }
+  }, [email])
   useEffect(() => {
     if (!chat.turns.length) return undefined
     if (!chat.id) {
@@ -157,14 +209,32 @@ export default function Poster() {
   const open = posts.find((p) => p.id === openId)
 
   const draft = lastDraft(chat.turns)
-  const text = draft?.text || ''
+  // The platforms it was written for. The text of the others is only written when asked for.
+  const made = draft?.channels || selected
+  const written = Boolean(draft) && (made.length ? made.some((c) => textFor(draft, c).trim()) : Boolean(draft.text.trim()))
+  // The buttons under the box only pick platforms for the next message; a post that
+  // is written keeps all of its own, on screen and when it is saved
+  const picked = written ? made : selected
+  const aimed = chat.aim?.length ? chat.aim : selected
+  const busy = Boolean(pending) || adding.busy
+  // Claude's credit left changes with each post: read it again once writing stops
+  const wasBusy = useRef(false)
+  useEffect(() => {
+    if (wasBusy.current && !busy && ai === 'claude') loadAi()
+    wasBusy.current = busy
+  }, [busy]) // eslint-disable-line react-hooks/exhaustive-deps
   const post = chat.postId ? posts.find((p) => p.id === chat.postId) : null
   // Sent or published: it can't be changed here any more. Admins may still change a waiting one.
-  const locked = Boolean(post) && !(['draft', 'rejected'].includes(post.status) || (admin && post.status === 'pending'))
+  // Deleted on LinkedIn: its text is free again, and is saved as a new post
+  const removed = Boolean(post?.removed)
+  const locked = Boolean(post) && !removed && !(['draft', 'rejected'].includes(post.status) || (admin && post.status === 'pending'))
+  const gone = removed || (Boolean(chat.postId) && loaded && !post) // or not in the list any more
 
   const reset = () => {
     run.current += 1
     setPending(null)
+    setAdding(noAdding)
+    setHint(null)
     setChat(emptyChat)
     setMessage({ text: '', error: false })
   }
@@ -188,6 +258,7 @@ export default function Poster() {
     if (!window.confirm(`Delete the chat “${entry.title}”? Posts you saved from it stay. This cannot be undone.`)) return
     if (entry.id === chat.id) reset()
     setHistory(dropChat(email, entry.id))
+    removeServerChat(entry.id)
   }
   const hideHistory = useCallback(() => {
     if (!window.matchMedia('(min-width: 1280px)').matches) return setDrawer(false)
@@ -204,50 +275,62 @@ export default function Poster() {
     if (chat.company && chat.company !== company) newChat()
   }, [company]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // AI writes it when a key is set on the server; otherwise the template. One
-  // draft is saved for all the picked channels, so it is written for the one
-  // with the tightest length limit. `before`: the turns it follows; with a
+  // AI writes it when a key is set on the server; otherwise the template. Every
+  // picked platform gets its own text. `before`: the turns it follows; with a
   // draft among them, the message is a change to that draft.
   // `replace`: an edited message; once answered, it takes the place of what came after.
-  const send = async (ask, before = chat.turns, replace = false) => {
+  // `wanted`: the platforms chosen for this message, when not the selected ones.
+  // `again`: the answer they want another version of, from the facts it was written with.
+  const send = async (ask, before = chat.turns, replace = false, wanted = null, again = null) => {
     const from = replace ? before.length : undefined
     const base = lastDraft(before)
-    const previous = base?.text.trim() || ''
+    // Another version of an answer is for the platforms that answer was for
+    const targets = wanted || again?.channels || [aimed, picked].find((l) => l.length) || ['linkedin']
+    const textsOf = (ids) => Object.fromEntries(ids.filter((c) => base && (!base.channels || base.channels.includes(c))).map((c) => [c, textFor(base, c).trim()]).filter(([, t]) => t))
+    let versions = textsOf(targets)
+    // Only for platforms it has no text for yet: AI still needs to see the post so far
+    if (base && !Object.keys(versions).length) versions = textsOf(base.channels || selected)
+    const previous = Object.keys(versions).length > 0
     const id = ++run.current
     const started = Date.now()
     const activity = []
     readingAt.current = null
     scrolledUp.current = false
-    setPending({ ask, activity: [], from })
+    setAdding(noAdding)
+    setHint(null)
+    if (wanted && !written) setSelected(wanted)
+    setPending({ ask, activity: [], from, targets })
     setMessage({ text: '', error: false })
     toBottom()
     const log = (line) => {
       if (run.current !== id) return
       activity.push({ kind: line.kind, text: line.text, at: (Date.now() - started) / 1000 })
-      setPending({ ask, activity: [...activity], from })
+      setPending({ ask, activity: [...activity], from, targets })
       if (readingAt.current === null && !scrolledUp.current) toBottom()
     }
-    const channel = [...(selected.length ? selected : ['linkedin'])].sort((a, b) => limits[a] - limits[b])[0]
-    const facts = before.findLast((t) => t.facts)?.facts || ''
-    const history = before.slice(-6).map((t) => [t.ask && `Person: ${t.ask}`, t.reply ? `You: ${t.reply.slice(0, 300)}` : t.draft && 'You: (wrote a post)'].filter(Boolean).join('\n')).join('\n')
+    const facts = again ? again.facts || (again.usedFacts ? chatFacts(before) : '') : chatFacts(before)
+    const history = chatContext(before)
     let turn
     try {
       const result = await writeWithAi({
-        topic: ask, theme: themeById[theme]?.name, tone, company: companyById[post?.company || company].name, channels: [channel], postTo: selected, ...(history && { history }),
-        ...(previous ? { previous, facts } : { research }),
+        topic: ask, theme: themeById[theme]?.name, tone, company: aiName(post?.company || company), channels: targets, ...(history && { history }),
+        research, ...(ai && { ai }), ...(previous && { versions }), ...(facts && { facts }),
+        ...(again && { again: { ...(again.plan || { action: 'new', subject: ask }), text: textFor(again, again.channels?.[0]) } }),
       }, log)
-      const written = result.drafts[channel]?.text
-      if (!written && !result.reply) throw new Error('AI gave an empty answer. Try again.')
+      const answered = targets.some((c) => result.drafts[c]?.text)
+      if (!answered && !result.reply) throw new Error('AI gave an empty answer. Try again.')
       log({ kind: 'step', text: 'Done' })
-      turn = !written ? { draft: false, reply: result.reply } : {
-        text: written, media: result.media, facts: previous ? '' : result.facts,
-        note: result.researchNote || `Written by AI (${result.model})${!previous && result.facts ? ' after searching the web' : ''}. Check the facts before you use it.`,
+      turn = !answered ? { draft: false, reply: result.reply } : {
+        // A new post starts empty; after a change, what AI left alone stays
+        ...(result.fresh ? draftFrom(result, targets) : draftFrom(result, targets, versions, base?.medias)), fresh: result.fresh, facts: result.searched || again?.facts ? result.facts : '',
+        plan: result.plan, usedFacts: Boolean(result.facts), missed: Boolean(result.researchNote),
+        note: result.researchNote || `Written by AI (${result.model})${result.searched ? ' after searching the web' : ''}. Check the facts before you use it.`,
       }
     } catch (err) {
       log({ kind: 'step', text: `Stopped: ${err.message}` })
       // The template only stands in when there is no AI, and never replaces a draft
       turn = err.status === 503 && !previous
-        ? { text: makeDraft({ topic: ask, theme, tone }), note: 'AI is not set up yet, so a simple template was used.' }
+        ? { text: makeDraft({ topic: ask, theme, tone }), channels: targets, note: 'AI is not set up yet, so a simple template was used.' }
         : { draft: false, note: err.message }
     }
     if (run.current !== id) return
@@ -260,25 +343,104 @@ export default function Poster() {
       setMessage({ text: `${turn.note} Your chat is unchanged.`, error: true })
       return
     }
+    const aiming = wanted || chat.aim
+    if (aiming && turn.draft !== false) setSelected(turn.channels)
     setChat((c) => ({
       ...c,
-      title: (replace && !previous ? '' : c.title) || (turn.draft === false ? '' : ask.slice(0, 120)),
+      aim: turn.draft === false && aiming ? targets : null,
+      title: ((replace && !previous) || turn.fresh ? '' : c.title) || (turn.draft === false ? '' : ask.slice(0, 120)),
       turns: [...(replace ? before : c.turns), turnOf({ ask, activity, ...turn, readingAt: place })],
-      // A new text after a post that was sent or published is a new post
-      ...(locked && turn.draft !== false && { postId: '', seen: '', saved: '' }),
+      // A new post, or a new text after one that was sent or published, is saved on its own
+      ...((locked || gone || turn.fresh) && turn.draft !== false && { postId: '', seen: '', saved: '' }),
     }))
     if (follow) toBottom()
   }
+  // Sends a message, unless it names a platform that is not selected: then that is asked first
+  const request = (ask, before = chat.turns, replace = false, again = null) => {
+    const named = mentionedPlatforms(ask)
+    if (again?.channels || named.every((c) => aimed.includes(c))) return sendNow(ask, before, replace, null, again)
+    if (chosen.current?.ask === ask && chosen.current.picked === aimed.join()) return sendNow(ask, before, replace, chosen.current.targets, again)
+    setAdding(noAdding)
+    setMessage({ text: '', error: false })
+    setHint({ ask, before, replace, named, again })
+  }
+  const sendNow = (ask, ...rest) => {
+    setInput((v) => (v.trim() === ask ? '' : v))
+    send(ask, ...rest)
+  }
+  const choose = (targets) => {
+    chosen.current = { ask: hint.ask, picked: aimed.join(), targets }
+    sendNow(hint.ask, hint.before, hint.replace, targets, hint.again)
+  }
+  const closeHint = () => {
+    if (hint.replace) setInput((v) => v || hint.ask) // an edited message: its new wording is not lost
+    setHint(null)
+  }
   const stop = () => {
     run.current += 1
-    if (pending?.from === undefined) setInput((v) => v || pending?.ask || '')
+    if (pending && pending.from === undefined) setInput((v) => v || pending.ask)
     setPending(null)
+    setAdding(noAdding)
   }
 
-  const setText = (value) => setChat((c) => {
+  // Changes the newest draft: `change` gets it and returns it changed
+  const changeDraft = (change) => setChat((c) => {
     const at = lastDraft(c.turns)?.id
-    return { ...c, turns: c.turns.map((t) => (t.id === at ? { ...t, text: value } : t)) }
+    return { ...c, turns: c.turns.map((t) => (t.id === at ? change(t) : t)) }
   })
+  const setText = (value) => changeDraft((t) => ({ ...t, text: value }))
+
+  // Picks platforms for the next message. One the post on screen was not written for
+  // can be added to that post too, but only once the person says so (AddPlatforms).
+  const toggleChannel = (id) => {
+    setHint(null)
+    const flip = (list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
+    if (chat.aim?.length) return setChat((c) => ({ ...c, aim: flip(c.aim) }))
+    if (written && !made.includes(id)) setAdding((a) => ({ ...noAdding, ids: selected.includes(id) ? a.ids.filter((x) => x !== id) : [...a.ids, id] }))
+    if (written && !draft.channels) changeDraft((t) => ({ ...t, channels: made }))
+    setSelected(flip)
+  }
+  const dropFromDraft = (id) => {
+    if (!window.confirm(`Remove the ${channelById[id].name} version from this post? Its text is deleted.`)) return
+    const without = (o) => Object.fromEntries(Object.entries(o || {}).filter(([c]) => c !== id))
+    changeDraft((t) => ({ ...t, channels: made.filter((c) => c !== id), versions: without(t.versions), medias: without(t.medias) }))
+    setSelected((list) => list.filter((c) => c !== id))
+  }
+  const addToDraft = (extra) => {
+    setAdding(noAdding)
+    setSelected((list) => [...new Set([...list, ...extra.channels])])
+    if (locked) {
+      // The post itself is already sent: this is a new one, for the new platforms only
+      setChat((c) => ({ ...c, turns: [...c.turns, turnOf(extra)], postId: '', seen: '', saved: '' }))
+      return toBottom()
+    }
+    changeDraft((t) => ({ ...t, channels: [...new Set([...made, ...extra.channels])], versions: { ...t.versions, ...extra.versions }, medias: { ...t.medias, ...extra.medias } }))
+  }
+  const generateFor = async (ids) => {
+    const id = ++run.current
+    setAdding({ ids, busy: true, error: '' })
+    try {
+      const from = made
+      const result = await writeWithAi({
+        topic: `Write this post for ${ids.map((c) => channelById[c].name).join(' and ')} too`, adapt: true, channels: ids,
+        theme: themeById[theme]?.name, tone, company: aiName(post?.company || company), ...(ai && { ai }),
+        versions: from.length ? Object.fromEntries(from.map((c) => [c, textFor(draft, c)])) : { linkedin: draft.text },
+        facts: chatFacts(chat.turns),
+      })
+      if (run.current !== id) return
+      const extra = draftFrom(result, ids)
+      if (!extra.channels.length) throw new Error('AI gave an empty answer. Try again.')
+      addToDraft({ ...extra, note: `Written by AI (${result.model}). Check the facts before you use it.` })
+      const missing = ids.filter((c) => !extra.channels.includes(c))
+      if (missing.length) setAdding({ ids: missing, busy: false, error: 'AI wrote nothing for this one. Try again.' })
+    } catch (err) {
+      if (run.current === id) setAdding({ ids, busy: false, error: err.message })
+    }
+  }
+  const copyTextTo = (ids) => {
+    const text = textFor(draft, made[0])
+    addToDraft({ text, channels: ids, versions: Object.fromEntries(ids.map((c) => [c, text])) })
+  }
 
   // Runs one action on the server, then reloads the posts
   const act = async (task, done) => {
@@ -298,12 +460,22 @@ export default function Poster() {
 
   // Saves the newest draft; the chat stays linked to it, so saving again updates the same post
   const store = async (action) => {
-    try {
-      const { post: saved } = await postAction(action, {
-        id: chat.postId || undefined, updatedAt: chat.postId ? chat.seen : undefined,
-        title: chat.title || text.trim().split('\n')[0].slice(0, 120), theme, company: post?.company || company, channels: selected, text,
+    const packed = packDraft(draft, picked)
+    const send = (id) => postAction(action, {
+        id, updatedAt: id ? chat.seen : undefined,
+        title: chat.title || packed.text.trim().split('\n')[0].slice(0, 120), theme, company: post?.company || company, ...packed,
       })
-      setChat((c) => ({ ...c, postId: saved.id, seen: saved.updatedAt, saved: text }))
+    try {
+      const { post: saved } = await send((!removed && chat.postId) || undefined).catch(async (err) => {
+        // Published meanwhile: another text is a new post, the same one must not go out twice
+        if (err.status !== 409 || !/already published/i.test(err.message)) throw err
+        if (packed.text.trim() === chat.saved.trim()) {
+          await refresh() // shows it as published, with what can be done
+          throw new Error('This post is already published. If you deleted it on LinkedIn, say so under the post.', { cause: err })
+        }
+        return send()
+      })
+      setChat((c) => ({ ...c, postId: saved.id, seen: saved.updatedAt, saved: packed.text }))
       return saved
     } catch (err) {
       if (err.status !== 404 || !chat.postId) throw err
@@ -312,6 +484,13 @@ export default function Poster() {
     }
   }
   const save = () => act(() => store('save'), 'Saved. Your drafts are in the Content calendar.')
+  // LinkedIn does not tell us when a post is deleted there, so a person does
+  const markRemoved = (live) => {
+    if (!window.confirm(live
+      ? 'Delete this post from LinkedIn now? Its likes and comments go too. This cannot be undone.'
+      : 'Did you already delete this post on LinkedIn? It is then taken off the Content calendar, and you can post the text again.')) return
+    act(() => postAction('removed', { id: post.id, live }), live ? 'Deleted from LinkedIn.' : 'Noted. You can change the text and post it again.')
+  }
   const submit = () => act(() => store('submit'), 'Sent to the admins for approval.')
   const postNow = () => act(() => store('save')).then((saved) => saved && setOpenId(saved.id))
 
@@ -323,7 +502,7 @@ export default function Poster() {
     newChat()
     setTheme(themeById[p.theme] ? p.theme : 'none')
     setSelected(p.channels)
-    setChat({ ...emptyChat, turns: [turnOf({ text: p.text, note: 'Your saved post. Edit it, or tell me what to change.' })], title: p.title, postId: p.id, seen: p.updatedAt, saved: p.text })
+    setChat({ ...emptyChat, turns: [turnOf({ text: p.text, channels: p.channels, versions: p.versions, note: 'Your saved post. Edit it, or tell me what to change.' })], title: p.title, postId: p.id, seen: p.updatedAt, saved: p.text })
   }
   const remove = (p) => {
     if (!window.confirm(`Delete “${p.title}”? This cannot be undone.`)) return
@@ -334,46 +513,54 @@ export default function Poster() {
   }
 
   // Links that open this page, each used once:
-  //   state.topic   a topic from another page (e.g. AI Researcher) fills the box
   //   state.fresh   "Add another post" / "Create post" starts a new chat
   //   ?post=…       a draft picked in the Content calendar opens
   const used = useRef(null)
-  const picked = new URLSearchParams(location.search).get('post')
+  const wanted = new URLSearchParams(location.search).get('post')
   useEffect(() => {
-    const { topic, fresh } = location.state || {}
-    if ((!topic && !fresh && !picked) || (picked && !loaded) || used.current === location.key) return
+    const { fresh } = location.state || {}
+    if ((!fresh && !wanted) || (wanted && !loaded) || used.current === location.key) return
     used.current = location.key
-    if (picked) {
-      const found = posts.find((p) => p.id === picked)
+    if (wanted) {
+      const found = posts.find((p) => p.id === wanted)
       if (found && !['published', 'publishing'].includes(found.status)) edit(found)
       else setMessage({ text: 'That post can no longer be edited.', error: true })
     } else {
       newChat()
-      if (topic) setInput(topic)
     }
     navigate(location.pathname, { replace: true, state: null })
-  }, [location, picked, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [location, wanted, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const started = chat.turns.length > 0 || pending
-  const blocked = saving || Boolean(pending) || !text.trim() || !selected.length
+  const blocked = saving || busy || !picked.length || !picked.every((c) => textFor(draft, c).trim())
   const button = 'flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition disabled:opacity-40'
   const needsYou = waiting.length + unclear.length
 
   const composer = (
+    <>
+    {hint && !busy && <PlatformHint named={hint.named} picked={aimed} onChoose={choose} onClose={closeHint} />}
     <ChatComposer
       value={input}
-      onChange={setInput}
-      onSend={() => { send(input.trim()); setInput('') }}
+      onChange={(v) => { setInput(v); setHint((h) => (h?.replace ? h : null)) }}
+      onSend={() => request(input.trim())}
       onStop={stop}
-      writing={Boolean(pending)}
-      placeholder={text.trim() ? 'Ask for a change, e.g. make it shorter' : 'What should the post be about?'}
+      writing={busy}
+      placeholder={written ? 'Ask for a change, e.g. make it shorter' : 'What should the post be about?'}
       tone={{ value: tone, options: tones.map((t) => ({ value: t, label: t })), onChange: setTone }}
       theme={{ value: theme, options: themeOptions, onChange: setTheme }}
-      picked={selected}
-      onToggleChannel={(id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))}
-      search={text.trim() ? null : { on: research, onChange: setResearch }}
+      picked={pending?.targets || aimed}
+      onToggleChannel={toggleChannel}
+      search={{ on: research, onChange: setResearch }}
+      ai={aiChoices?.default ? {
+        value: ai,
+        options: aiChoices.providers.map((p) => ({ value: p.id, label: p.ready ? p.name : `${p.name} (not set up)`, disabled: !p.ready })),
+        onChange: setAiPick,
+        note: ai === 'claude' ? creditNote(aiChoices.claudeCredit) : null,
+      } : null}
     />
+    </>
   )
+  const look = { name: companyById[post?.company || company].brand, linkedin }
   const status = message.text && <p role={message.error ? 'alert' : 'status'} className={clsx('mb-2 text-center text-sm font-semibold', message.error ? 'text-danger' : 'text-good')}>{message.text}</p>
 
   return (
@@ -383,7 +570,7 @@ export default function Poster() {
       drawer={drawer}
       chats={history.filter((e) => e.company === company)}
       currentId={chat.id}
-      busy={Boolean(pending) || saving}
+      busy={busy || saving}
       onOpen={openChat}
       onNew={newChat}
       onDelete={deleteChat}
@@ -403,52 +590,49 @@ export default function Poster() {
       </header>
 
       {!started ? (
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center px-4 pb-24">
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 pb-24">
           <h2 className="mb-7 text-center text-[1.75rem] font-semibold tracking-tight">What should we post today?</h2>
           {status}
           {composer}
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {ideas.map((idea) => <button key={idea} type="button" onClick={() => setInput(idea)} className="rounded-full border border-line px-3.5 py-2 text-xs font-semibold text-muted hover:bg-hover hover:text-text">{idea}</button>)}
-            <button type="button" onClick={() => setChat({ ...emptyChat, turns: [turnOf({})] })} className="rounded-full border border-line px-3.5 py-2 text-xs font-semibold text-muted hover:bg-hover hover:text-text">Write it myself</button>
-          </div>
         </div>
       ) : (
         <>
-          <div className="mx-auto w-full max-w-3xl flex-1 space-y-10 px-4 pb-8 pt-4">
+          <div className="mx-auto w-full max-w-4xl flex-1 space-y-10 px-4 pb-8 pt-4">
             {chat.turns.slice(0, pending?.from).map((t, i) => (
               <ChatTurn
                 key={t.id}
                 turn={t}
                 latest={t === draft}
                 last={i === chat.turns.length - 1}
-                onEditAsk={(ask) => send(ask, chat.turns.slice(0, i), true)}
-                busy={Boolean(pending) || saving}
-                preview={selected.length > 0 && <PostPreviews text={text} picked={selected} name={companyById[post?.company || company].brand} linkedin={linkedin} />}
-                onEdit={locked || pending ? undefined : setText}
-                onRetry={t.ask && i === chat.turns.length - 1 ? () => send(t.ask, chat.turns.slice(0, i)) : undefined}
-                onUse={() => { setChat((c) => ({ ...c, turns: [...c.turns, turnOf({ text: t.text, media: t.media, note: 'Back to this earlier version.' })] })); toBottom() }}
+                onEditAsk={(ask) => request(ask, chat.turns.slice(0, i), true)}
+                busy={busy || saving}
+                preview={t === draft
+                  ? written && picked.length > 0 && <PostPreviews draft={t} picked={picked} check={checkContent} onEdit={locked || busy ? undefined : (id, value) => changeDraft((d) => withText(d, id, value))} onRemove={locked || busy || saving || made.length < 2 ? undefined : dropFromDraft} {...look} />
+                  : t.versions && t.channels?.length > 0 && <PostPreviews draft={t} picked={t.channels} {...look} />}
+                onEdit={locked || busy ? undefined : setText}
+                onRetry={t.ask && i === chat.turns.length - 1 ? () => request(t.ask, chat.turns.slice(0, i), false, t.draft && !t.missed && (t.plan || t.facts) ? t : null) : undefined}
+                onUse={() => { if (t.channels) setSelected(t.channels); setAdding(noAdding); setChat((c) => ({ ...c, turns: [...c.turns, turnOf({ text: t.text, channels: t.channels, versions: t.versions, medias: t.medias, media: t.media, note: 'Back to this earlier version.' })] })); toBottom() }}
               >
-                {text.trim() && (
-                  <ul aria-label="Content check" className="flex flex-wrap gap-1.5">
-                    {checkContent(text, selected).map((c) => (
-                      <li key={c.label} className={clsx('rounded-full px-2.5 py-1 text-[11px] font-semibold', c.ok ? 'bg-good/10 text-good' : 'bg-warn/15 text-text')}>
-                        {c.ok ? '✓' : '!'} {c.value}{!c.ok && <span className="font-normal"> · {c.tip}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
                 {post?.status === 'rejected' && post.note && <p className="text-sm font-semibold text-danger">Admin: {post.note}</p>}
-                {locked && <p className="text-sm font-semibold text-muted">{{ pending: 'Waiting for an admin to approve it.', published: 'Published.' }[post.status] || 'Being posted. Check LinkedIn before you post it again.'}</p>}
+                {removed && <p className="text-sm font-semibold text-muted">This post was deleted from LinkedIn. You can change it and post it again.</p>}
+                {locked && <p className="text-sm font-semibold text-muted">{{ pending: 'Waiting for an admin to approve it.', published: 'Published on LinkedIn.' }[post.status] || 'Being posted. Check LinkedIn before you post it again.'}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   {!locked && (
                     <>
                       <button type="button" onClick={admin ? postNow : submit} disabled={blocked} className={`${button} bg-brand text-on-brand hover:bg-brand-hover`}><Send size={14} /> {admin ? 'Post to social media' : 'Send for approval'}</button>
-                      <button type="button" onClick={save} disabled={blocked} className={`${button} border border-line bg-card hover:bg-hover`}>{chat.postId ? 'Save changes' : 'Save to drafts'}</button>
+                      <button type="button" onClick={save} disabled={blocked} className={`${button} border border-line bg-card hover:bg-hover`}>{chat.postId && !removed ? 'Save changes' : 'Save to drafts'}</button>
                     </>
                   )}
-                  {post && post.status !== 'published' && <button type="button" onClick={() => remove(post)} disabled={saving || Boolean(pending)} className={`${button} text-danger hover:bg-danger-bg`}><Trash2 size={14} /> Delete</button>}
+                  {locked && post.status === 'published' && (
+                    <>
+                      {post.url && <a href={post.url} target="_blank" rel="noopener noreferrer" className={`${button} border border-line bg-card hover:bg-hover`}><ExternalLink size={14} /> View on LinkedIn</a>}
+                      <button type="button" onClick={() => markRemoved(false)} disabled={saving || busy} className={`${button} border border-line bg-card hover:bg-hover`}>I deleted it on LinkedIn</button>
+                      {admin && linkedin.ready && !linkedin.testRun && <button type="button" onClick={() => markRemoved(true)} disabled={saving || busy} className={`${button} text-danger hover:bg-danger-bg`}><Trash2 size={14} /> Delete from LinkedIn</button>}
+                    </>
+                  )}
+                  {post && post.status !== 'published' && <button type="button" onClick={() => remove(post)} disabled={saving || busy} className={`${button} text-danger hover:bg-danger-bg`}><Trash2 size={14} /> Delete</button>}
                 </div>
-                {!selected.length && <p className="text-xs text-warn">Pick at least one platform below to see how the post will look.</p>}
+                {!picked.length && <p className="text-xs text-warn">Pick at least one platform below to see how the post will look.</p>}
               </ChatTurn>
             ))}
             {pending && (
@@ -459,8 +643,12 @@ export default function Poster() {
             )}
           </div>
           <div className="sticky bottom-0 z-10 bg-page px-4 pb-3 pt-2">
-            <div className="mx-auto max-w-3xl">
+            <div className="mx-auto max-w-4xl">
               {status}
+              {adding.ids.length > 0 && (
+                <AddPlatforms ids={adding.ids} made={made} busy={adding.busy} error={adding.error}
+                  onGenerate={() => generateFor(adding.ids)} onSame={() => copyTextTo(adding.ids)} onCancel={() => setAdding(noAdding)} />
+              )}
               {composer}
               <p className="mt-2 text-center text-[11px] text-muted">AI can make mistakes. Check the facts before you post.</p>
             </div>
@@ -483,6 +671,7 @@ export default function Poster() {
         <PostDialog
           key={open.id}
           post={open}
+          name={companyById[open.company || company].brand}
           linkedin={linkedin}
           onClose={() => setOpenId('')}
           onPublish={async () => {

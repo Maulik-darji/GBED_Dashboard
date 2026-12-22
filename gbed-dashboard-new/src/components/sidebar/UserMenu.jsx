@@ -1,8 +1,8 @@
 import clsx from 'clsx'
-import { ChevronsUpDown, LayoutList, LogOut, PencilLine } from 'lucide-react'
+import { ChevronsUpDown, LogOut, PencilLine, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { useAuthStore } from '../../store/authStore'
-import { useSidebarLayout } from '../../store/sidebarLayoutStore'
+import { isRearranged, useSidebarLayout } from '../../store/sidebarLayoutStore'
 import ChangeNameDialog from '../settings/ChangeNameDialog'
 import useMenuPlace from '../ui/useMenuPlace'
 import usePopover from '../ui/usePopover'
@@ -15,13 +15,13 @@ function Avatar({ name }) {
   )
 }
 
-// Card at the bottom of the sidebar. Opens upward: change name, rearrange sidebar, sign out.
+// Card at the bottom of the sidebar. Opens upward: change name, sidebar back to its first order, sign out.
 export default function UserMenu({ collapsed }) {
   const { user, logout } = useAuthStore()
   const { open, toggle, ref } = usePopover()
   const place = useMenuPlace(open, ref, 'desktop')
   const [renaming, setRenaming] = useState(false)
-  const setEditing = useSidebarLayout((s) => s.setEditing)
+  const { layout, reset } = useSidebarLayout()
 
   return (
     <div ref={ref} className="relative">
@@ -48,7 +48,7 @@ export default function UserMenu({ collapsed }) {
       </button>
 
       {open && (
-        <div style={place} className="anim-pop z-30 overflow-y-auto rounded-ui border border-line bg-card p-2 shadow-xl lg:w-64">
+        <div data-menu style={place} className="anim-pop z-30 overflow-y-auto rounded-ui border border-line bg-card p-2 shadow-xl lg:w-64">
           <div className="flex items-center gap-2.5 p-2">
             <Avatar name={user.name} />
             <span className="min-w-0 flex-1">
@@ -71,16 +71,18 @@ export default function UserMenu({ collapsed }) {
           >
             <PencilLine size={15} /> Change name
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              toggle()
-              setEditing(true)
-            }}
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-hover"
-          >
-            <LayoutList size={15} /> Rearrange sidebar
-          </button>
+          {isRearranged(layout) && (
+            <button
+              type="button"
+              onClick={() => {
+                toggle()
+                reset()
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-sm font-semibold hover:bg-hover"
+            >
+              <RotateCcw size={15} /> Reset sidebar order
+            </button>
+          )}
           <button
             type="button"
             onClick={async () => { const r = await logout(); if (!r.ok) window.alert(r.error) }}

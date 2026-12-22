@@ -4,7 +4,7 @@
 //
 // Writes a post idea (a short title) for each slot in "Plan with AI". The page
 // picks the channels and times itself; if this fails it uses its idea bank.
-import { AI_SETUP_HINT, aiReady, writeJson } from '../_lib/ai.js'
+import { aiReady, aiSetupHint, writeJson } from '../_lib/ai.js'
 import { HttpError, allowMethods, assertSameOrigin, readJson, route, send } from '../_lib/http.js'
 import { limit } from '../_lib/rateLimit.js'
 import { requirePage } from '../_lib/session.js'
@@ -20,7 +20,7 @@ export default route(async (req, res) => {
   allowMethods(req, 'POST')
   assertSameOrigin(req)
   const user = await requirePage(req, 'planner')
-  if (!aiReady()) throw new HttpError(503, `AI planning is not set up: ${AI_SETUP_HINT}.`)
+  if (!aiReady()) throw new HttpError(503, `AI planning is not set up: ${aiSetupHint()}.`)
   await limit('ai-plan', user.email, 20, 60 * 60)
 
   const body = await readJson(req, 32 * 1024)
@@ -40,7 +40,7 @@ export default route(async (req, res) => {
     properties: { titles: { type: 'array', items: { type: 'string' } } },
   }
 
-  const { data, model } = await writeJson({ system: SYSTEM, prompt, schema, name: 'plan', log: req.log })
+  const { data, model } = await writeJson({ system: SYSTEM, prompt, schema, name: 'plan', provider: s(body.ai, 20), log: req.log })
   const titles = slots.map((_, i) => s(data?.titles?.[i], 100))
   req.log.info('ai.plan_written', { slots: slots.length, model })
   send(res, 200, { titles, model })

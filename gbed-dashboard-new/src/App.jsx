@@ -14,7 +14,6 @@ const Approvals = lazy(() => import('./pages/Approvals'))
 const PostDetail = lazy(() => import('./pages/PostDetail'))
 const PostsPage = lazy(() => import('./pages/PostsPage'))
 const Settings = lazy(() => import('./pages/Settings'))
-const MediaCollector = lazy(() => import('./pages/ai/MediaCollector'))
 const Poster = lazy(() => import('./pages/ai/Poster'))
 const Researcher = lazy(() => import('./pages/ai/Researcher'))
 
@@ -43,16 +42,15 @@ export default function App() {
       <Route element={<ProtectedRoute />}>
         {/* First sign-in with a temporary password from IT lands here */}
         <Route path="/set-password" element={<SetPassword />} />
-        {/* Master Home is a full page of its own, without the sidebar */}
+        {/* Patel Digital Dashboard (Master Home) is a full page of its own, without the sidebar */}
         <Route path="/master" element={guarded('master', <MasterHome />)} />
         <Route element={<DashboardLayout />}>
           <Route path="/" element={guarded('home', <Home />)} />
-          <Route path="/posts" element={<Navigate to="/posts/scheduled" replace />} />
+          <Route path="/posts" element={<Navigate to="/posts/published" replace />} />
           <Route path="/posts/:status" element={guarded('posts', <PostsPage />)} />
           <Route path="/posts/:status/:postId" element={guarded('posts', <PostDetail />)} />
           <Route path="/ai/researcher" element={guarded('researcher', <Researcher />)} />
           <Route path="/ai/poster" element={guarded('poster', <Poster />)} />
-          <Route path="/ai/media" element={guarded('media', <MediaCollector />)} />
           <Route path="/approvals" element={guarded('approvals', <Approvals />)} />
           {/* Old address of the content calendar */}
           <Route path="/calendar" element={<Navigate to="/posts" replace />} />

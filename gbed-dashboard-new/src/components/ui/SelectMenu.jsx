@@ -9,7 +9,7 @@ const ITEM_HEIGHT = 40 // px per option, for deciding whether the menu fits belo
 // menu on a Mac is see-through and drawn over the page). The menu is nearly
 // solid with a light blur, drawn on <body> so a dialog or table can't cut it
 // off, and opens upward when there isn't room below.
-// options: [{ value, label }]   size: "md" (forms) or "sm" (rows, tables)
+// options: [{ value, label, disabled? }]   size: "md" (forms) or "sm" (rows, tables)
 // className sets the width, e.g. "w-full" or "w-40".
 export default function SelectMenu({ value, options, onChange, placeholder = 'Choose…', id, ariaLabel, invalid = false, size = 'md', className }) {
   const [open, setOpen] = useState(false)
@@ -39,6 +39,7 @@ export default function SelectMenu({ value, options, onChange, placeholder = 'Ch
     setOpen(true)
   }
   const pick = (o) => {
+    if (o.disabled) return
     onChange(o.value)
     setOpen(false)
     buttonRef.current?.focus()
@@ -141,10 +142,12 @@ export default function SelectMenu({ value, options, onChange, placeholder = 'Ch
                 data-index={i}
                 role="option"
                 aria-selected={selected}
+                aria-disabled={o.disabled || undefined}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => pick(o)}
                 className={clsx(
-                  'flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors',
+                  'flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors',
+                  o.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
                   i === active ? 'bg-brand/12 text-text' : 'text-text/90',
                   selected && 'font-semibold',
                 )}
